@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 from sqlmodel import Session, select
 
 from app.auth import make_csrf_token
-from app.models import ProjectMember, Ticket, TicketStatus
+from app.models import ProjectMember, Sprint, SprintStatus, Ticket, TicketStatus
 
 
 def csrf_for(user):
@@ -128,7 +128,7 @@ def test_dashboard_groups_only_visible_assigned_work(
     assert "Selected task" in groups["next"]
     assert "Done task 0" not in groups["recently-completed"]
     assert all(f"Done task {number}" in groups["recently-completed"] for number in range(1, 11))
-    assert "Unassigned task" not in page
+    assert "Unassigned task" not in "".join(groups.values())
     assert "Former project task" not in page
     work_rows = re.findall(r'<li class="app-row">(.*?)</li>', "".join(groups.values()), re.DOTALL)
     assert len(work_rows) == 14
@@ -153,7 +153,96 @@ def test_dashboard_keeps_empty_work_groups_without_a_duplicate_empty_message(
     page = client.get("/dashboard").text
 
     assert "No assigned work." not in page
-    assert page.count("No tickets.") == 4
+    assert page.count("No tickets.") == 5
+
+
+def _my_requests(page):
+    return re.search(r'<section id="my-work-requests".*?</section>', page, re.DOTALL).group()
+
+
+def test_dashboard_tracks_my_requests_in_and_out_of_sprints(
+    client, engine, make_user, make_project, add_member, login_as
+):
+    """Scoping requests to one sprint, or leaking someone else's, must fail this."""
+    lead = make_user(email="ada@example.com")
+    engineer = make_user(email="bob@example.com")
+    project = make_project(lead)
+    former = make_project(engineer, name="Former")
+    add_member(project, engineer)
+    with Session(engine) as session:
+        closed = Sprint(
+            project_id=project.id,
+            name="Old sprint",
+            goal="",
+            status=SprintStatus.CLOSED,
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 9, 8),
+        )
+        session.add(closed)
+        session.commit()
+        rows = [
+            ("Backlog request", project, lead, None, None, TicketStatus.BACKLOG),
+            ("Being built", project, lead, engineer, None, TicketStatus.IN_PROGRESS),
+            ("Shipped last sprint", project, lead, engineer, closed, TicketStatus.DONE),
+            ("Assigned to myself", project, lead, lead, None, TicketStatus.BACKLOG),
+            ("Filed by engineer", project, engineer, None, None, TicketStatus.BACKLOG),
+            ("Left that project", former, lead, None, None, TicketStatus.BACKLOG),
+        ]
+        for number, (title, where, creator, assignee, sprint, state) in enumerate(rows, 1):
+            session.add(
+                Ticket(
+                    ticket_number=number,
+                    project_id=where.id,
+                    title=title,
+                    status=state,
+                    creator_id=creator.id,
+                    assignee_id=assignee.id if assignee else None,
+                    sprint_id=sprint.id if sprint else None,
+                    completed_at=datetime(2026, 9, 5, tzinfo=UTC)
+                    if state is TicketStatus.DONE
+                    else None,
+                )
+            )
+        session.commit()
+    login_as(lead.email)
+
+    requests = _my_requests(client.get("/dashboard").text)
+
+    assert re.findall(r"</span> ([^<]+)</a>", requests) == [
+        "Being built",
+        "Backlog request",
+        "Shipped last sprint",
+    ]
+
+
+def test_dashboard_says_when_older_open_requests_are_left_out(
+    client, engine, make_user, make_project, login_as
+):
+    lead = make_user(email="ada@example.com")
+    project = make_project(lead)
+
+    def file_requests(numbers):
+        with Session(engine) as session:
+            session.add_all(
+                Ticket(
+                    ticket_number=number,
+                    project_id=project.id,
+                    title=f"Request {number}",
+                    creator_id=lead.id,
+                )
+                for number in numbers
+            )
+            session.commit()
+
+    login_as(lead.email)
+    file_requests(range(1, 21))
+    at_limit = _my_requests(client.get("/dashboard").text)
+    file_requests([21])
+    over_limit = _my_requests(client.get("/dashboard").text)
+
+    assert at_limit.count('class="app-row"') == over_limit.count('class="app-row"') == 20
+    assert "Showing your 20 newest open requests." not in at_limit
+    assert "Showing your 20 newest open requests." in over_limit
 
 
 def test_invalid_project_submission_keeps_my_work_visible(
