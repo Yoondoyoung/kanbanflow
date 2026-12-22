@@ -474,6 +474,7 @@ async def test_sprint_tools_delegate_to_the_api_and_limit_list_fields(monkeypatc
         await client.call_tool(
             "close_sprint", {"sprint_id": "sprint-1", "next_sprint_id": "sprint-2"}
         )
+        await client.call_tool("close_sprint", {"sprint_id": "sprint-1", "next_sprint_id": None})
 
     assert calls == [
         ("GET", "/api/v1/projects/demo/sprints", None),
@@ -489,6 +490,7 @@ async def test_sprint_tools_delegate_to_the_api_and_limit_list_fields(monkeypatc
         ),
         ("PATCH", "/api/v1/sprints/sprint-1", {"status": "ACTIVE"}),
         ("POST", "/api/v1/sprints/sprint-1/close", {"next_sprint_id": "sprint-2"}),
+        ("POST", "/api/v1/sprints/sprint-1/close", {"next_sprint_id": None}),
     ]
     assert listed.is_error is False
     assert listed.structured_content == {

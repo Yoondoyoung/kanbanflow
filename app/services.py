@@ -610,20 +610,23 @@ def start_sprint(session: Session, sprint: Sprint) -> Sprint:
 def close_sprint(
     session: Session,
     sprint: Sprint,
-    next_sprint: Sprint,
+    next_sprint: Sprint | None,
     *,
     goal_achieved: bool | None = None,
     review_notes: str | None = None,
 ) -> Sprint:
+    """Close an active sprint; unfinished tickets move to next_sprint, or the backlog if None."""
     try:
         sprint = session.get(Sprint, sprint.id, populate_existing=True)
-        next_sprint = session.get(Sprint, next_sprint.id, populate_existing=True)
+        next_sprint_id = next_sprint.id if next_sprint else None
         if sprint is None or sprint.status is not SprintStatus.ACTIVE:
             raise Conflict("Sprint must be active")
-        if next_sprint is None or next_sprint.project_id != sprint.project_id:
-            raise Conflict("Next sprint must belong to the same project")
-        if next_sprint.status is not SprintStatus.PLANNING:
-            raise Conflict("Next sprint must be planning")
+        if next_sprint_id is not None:
+            next_sprint = session.get(Sprint, next_sprint_id, populate_existing=True)
+            if next_sprint is None or next_sprint.project_id != sprint.project_id:
+                raise Conflict("Next sprint must belong to the same project")
+            if next_sprint.status is not SprintStatus.PLANNING:
+                raise Conflict("Next sprint must be planning")
 
         if review_notes is not None and len(review_notes) > 4000:
             raise Invalid("review_notes is too long")
@@ -654,7 +657,7 @@ def close_sprint(
         for ticket in tickets:
             if ticket.status is TicketStatus.DONE:
                 continue
-            ticket.sprint_id = next_sprint.id
+            ticket.sprint_id = next_sprint_id
             ticket.rollover_count += 1
             ticket.delayed_days = (
                 max(0, (sprint.end_date - ticket.first_sprint_entered_at.date()).days)

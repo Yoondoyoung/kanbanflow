@@ -179,11 +179,11 @@ brings its real attachments along (not inline signature images).
 Sprints are available through the JSON API. An `OWNER` creates a dated
 `PLANNING` sprint, starts it with `PATCH /api/v1/sprints/{id}` and
 `{"status": "ACTIVE"}`, then closes it with
-`POST /api/v1/sprints/{id}/close` and a required `next_sprint_id` for an
-existing `PLANNING` sprint. Closing snapshots the current sprint's tickets,
-rolls unfinished tickets into that explicit next sprint, transitions the
-current sprint to `CLOSED`, and leaves the next sprint in `PLANNING` until an
-owner starts it.
+`POST /api/v1/sprints/{id}/close` and a required `next_sprint_id`: an existing
+`PLANNING` sprint, or `null` for the backlog. Closing snapshots the current
+sprint's tickets, moves unfinished tickets to that explicit destination,
+transitions the current sprint to `CLOSED`, and leaves the next sprint in
+`PLANNING` until an owner starts it.
 
 The available commands are:
 

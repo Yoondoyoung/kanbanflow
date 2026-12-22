@@ -463,8 +463,12 @@ async def start_sprint(sprint_id: str) -> dict[str, object]:
 
 
 @mcp.tool()
-async def close_sprint(sprint_id: str, next_sprint_id: str) -> dict[str, object]:
-    """Close an active sprint and roll work over. Owner-only."""
+async def close_sprint(sprint_id: str, next_sprint_id: str | None) -> dict[str, object]:
+    """Close an active sprint. Owner-only.
+
+    Unfinished tickets move to next_sprint_id, a planning sprint, or to the backlog when it
+    is null.
+    """
     return await _tool_request(
         "POST",
         f"/api/v1/sprints/{_path_segment(sprint_id)}/close",

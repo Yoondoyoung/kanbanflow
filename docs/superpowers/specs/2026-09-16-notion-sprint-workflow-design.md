@@ -123,6 +123,8 @@ Only an `OWNER` may transition `PLANNING → ACTIVE`. A project may have only on
 
 Closing an active sprint requires an explicit next `PLANNING` sprint. This requirement replaces the earlier proposal to auto-create a next sprint with unspecified dates.
 
+**Superseded 2026-12-22:** the destination is still explicit, but it may be the backlog (`next_sprint_id: null` in the API and MCP). Without a planning sprint the web form defaults to the backlog. Tickets sent there keep their status and age like any other rollover.
+
 The user flow is:
 
 1. Review completed points, unfinished tickets, and the rollover destination.

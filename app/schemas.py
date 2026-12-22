@@ -268,7 +268,9 @@ class SprintUpdate(BaseModel):
 
 
 class SprintClose(BaseModel):
-    next_sprint_id: str
+    # Required but nullable: null means the backlog, and leaving it out stays an error so
+    # nobody empties a sprint into the backlog by accident.
+    next_sprint_id: str | None
 
 
 class SprintOut(BaseModel):
