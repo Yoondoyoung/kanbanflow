@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
@@ -18,6 +19,7 @@ from app.github_sync import (
 from app.models import (
     GitHubArtifact,
     GitHubArtifactKind,
+    GitHubArtifactState,
     GitHubCIState,
     GitHubInstallation,
     GitHubReviewState,
@@ -1067,3 +1069,94 @@ def test_pull_request_closed_without_merge_leaves_tickets_alone(
 
     session.refresh(connected_repo.first)
     assert connected_repo.first.status is TicketStatus.BACKLOG
+
+
+_MERGED = {"state": "closed", "merged_at": "2026-09-17T13:00:00Z"}
+
+
+def _other_pull(project):
+    """A second pull request that mentions only the first ticket."""
+    return {
+        "id": 9002,
+        "node_id": "PR_node_9002",
+        "number": 18,
+        "title": f"Part two of {project.key}-1",
+        "body": "",
+        "html_url": "https://github.com/acme/api/pull/18",
+        "head": {"ref": "part-two", "sha": "b" * 40},
+    }
+
+
+@pytest.mark.parametrize("draft", [False, True])
+def test_merge_waits_for_the_tickets_other_open_pull_requests(
+    draft, signed_webhook, connected_repo, session
+):
+    project, first, second = connected_repo.project, connected_repo.first, connected_repo.second
+    other = _other_pull(project)
+    _send_pull(signed_webhook, project, "opened")
+    _send_pull(signed_webhook, project, "opened", **other, draft=draft)
+
+    _send_pull(signed_webhook, project, "closed", **_MERGED)
+
+    session.refresh(first)
+    session.refresh(second)
+    assert first.status is TicketStatus.IN_PROGRESS
+    assert first.completed_at is None
+    assert second.status is TicketStatus.DONE
+
+    _send_pull(signed_webhook, project, "closed", **other, **_MERGED)
+
+    session.refresh(first)
+    assert first.status is TicketStatus.DONE
+
+
+def test_merge_ignores_a_pull_request_closed_without_merge(
+    signed_webhook, connected_repo, session
+):
+    project = connected_repo.project
+    other = _other_pull(project)
+    _send_pull(signed_webhook, project, "opened", **other)
+    _send_pull(signed_webhook, project, "closed", **other, state="closed")
+
+    _send_pull(signed_webhook, project, "closed", **_MERGED)
+
+    session.refresh(connected_repo.first)
+    assert connected_repo.first.status is TicketStatus.DONE
+
+
+def test_merge_ignores_open_pull_requests_in_a_disconnected_repository(
+    signed_webhook, connected_repo, session
+):
+    """No more events arrive from it, so its pull requests would block the ticket forever."""
+    project = connected_repo.project
+    old = ProjectGitHubRepository(
+        project_id=project.id,
+        installation_id=connected_repo.installation.id,
+        github_repository_id=502,
+        full_name="acme/old",
+        html_url="https://github.com/acme/old",
+        default_branch="main",
+        active=False,
+    )
+    session.add(old)
+    session.flush()
+    stale = GitHubArtifact(
+        repository_connection_id=old.id,
+        kind=GitHubArtifactKind.PULL_REQUEST,
+        external_id="PR_old",
+        number=3,
+        title="Stale",
+        html_url="https://github.com/acme/old/pull/3",
+        author_login="octocat",
+        state=GitHubArtifactState.OPEN,
+        occurred_at=datetime(2026, 9, 1, tzinfo=UTC),
+    )
+    session.add(stale)
+    session.flush()
+    session.add(TicketGitLink(ticket_id=connected_repo.first.id, artifact_id=stale.id))
+    session.commit()
+
+    _send_pull(signed_webhook, project, "closed", **_MERGED)
+
+    session.refresh(connected_repo.first)
+    assert connected_repo.first.status is TicketStatus.DONE
