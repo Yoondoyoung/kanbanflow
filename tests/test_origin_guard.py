@@ -72,7 +72,7 @@ def test_non_api_path_write_is_not_blocked_by_origin(client, make_user, make_pro
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert response.headers["location"] == f"/projects/{project.slug}"
+    assert response.headers["location"] == f"/projects/{project.slug}/backlog"
 
 
 def test_foreign_origin_write_creates_no_ticket(client, session, make_user, make_project, login_as):
