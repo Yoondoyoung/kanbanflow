@@ -10,6 +10,7 @@
         ('in-progress', 'In progress', in_progress_tickets),
         ('next', 'Next', next_tickets),
         ('recently-completed', 'Recently completed', recently_completed_tickets),
+        ('requests', 'My requests', my_requests),
       ] %}
       <section id="my-work-{{ group_id }}" class="my-work-group" aria-labelledby="my-work-{{ group_id }}-heading">
         <h2 id="my-work-{{ group_id }}-heading">{{ heading }}</h2>
@@ -32,6 +33,9 @@
         </ul>
         {% else %}
         <p class="app-empty-state">No tickets.</p>
+        {% endif %}
+        {% if group_id == 'requests' and requests_truncated %}
+        <p class="app-empty-state">Showing your {{ requests_limit }} newest open requests.</p>
         {% endif %}
       </section>
       {% endfor %}

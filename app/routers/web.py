@@ -44,6 +44,7 @@ from app.services import (
 router = APIRouter(tags=["web"])
 
 MY_REQUESTS_LIMIT = 5
+DASHBOARD_REQUESTS_LIMIT = 20
 BOARD_TICKETS_PER_COLUMN = 200
 
 # Hoisted so `Query(...)` isn't called in an argument default (ruff B008).
@@ -76,6 +77,28 @@ def _dashboard_context(session: Session, user: User) -> dict:
         .order_by(Ticket.completed_at.desc())
         .limit(10)
     ).all()
+    # Filed by this user for someone else to do, in any sprint or none; work they
+    # assigned to themselves is already in the groups above.
+    requests = (
+        select(Ticket, Project)
+        .join(Project, Ticket.project_id == Project.id)
+        .join(ProjectMember, ProjectMember.project_id == Project.id)
+        .where(
+            Ticket.creator_id == user.id,
+            Ticket.assignee_id.is_distinct_from(user.id),
+            ProjectMember.user_id == user.id,
+        )
+    )
+    open_requests = session.exec(
+        requests.where(Ticket.status != TicketStatus.DONE)
+        .order_by(Ticket.created_at.desc())
+        .limit(DASHBOARD_REQUESTS_LIMIT + 1)
+    ).all()
+    done_requests = session.exec(
+        requests.where(Ticket.status == TicketStatus.DONE)
+        .order_by(Ticket.completed_at.desc())
+        .limit(MY_REQUESTS_LIMIT)
+    ).all()
     overdue_tickets = []
     in_progress_tickets = []
     next_tickets = []
@@ -94,6 +117,9 @@ def _dashboard_context(session: Session, user: User) -> dict:
         "in_progress_tickets": in_progress_tickets,
         "next_tickets": next_tickets,
         "recently_completed_tickets": recently_completed_tickets,
+        "my_requests": open_requests[:DASHBOARD_REQUESTS_LIMIT] + done_requests,
+        "requests_limit": DASHBOARD_REQUESTS_LIMIT,
+        "requests_truncated": len(open_requests) > DASHBOARD_REQUESTS_LIMIT,
     }
 
 

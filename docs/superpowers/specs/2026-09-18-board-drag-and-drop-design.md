@@ -14,6 +14,7 @@ Keep sprint work on the board: filters stay on the board, cards move directly be
 - Successful drops move the card and update both lane counts. Failed drops leave the board recoverable and show an error; the ticket detail status control remains the keyboard-accessible fallback.
 - The New Ticket Destination select lists active and planning sprints only. It keeps the displayed sprint selected, and the ticket starts in that sprint's `BACKLOG` status.
 - When no active or planning sprint exists, the backlog page hides New Ticket until a sprint is added.
+- **Superseded 2026-12-22:** New Ticket is always available and defaults to a `Backlog` destination, so requests are planned before they enter a sprint. Sprints remain selectable. This also replaces item 4 below.
 - Existing unscheduled tickets, API support for `sprint_id=None`, and the sprint-planning project backlog queue remain unchanged for compatibility.
 
 ## Implementation Boundary

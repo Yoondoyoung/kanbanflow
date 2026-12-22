@@ -33,8 +33,8 @@ def test_modal_redirects_after_a_successful_htmx_submission(client, active_sprin
     page = client.get(f"/projects/{project.slug}").text
     assert 'hx-swap="none"' in page
     assert f'hx-post="/projects/{project.slug}/tickets"' in page
-    assert f'<option value="{sprint.id}" selected>' in page
-    assert ">Backlog</option>" not in page
+    assert '<option value="" selected>Backlog</option>' in page
+    assert f'<option value="{sprint.id}">Sprint 1</option>' in page
 
 
 def test_web_ticket_create_accepts_due_date(client, active_sprint, engine, login_as):
@@ -79,11 +79,11 @@ def test_submitting_the_modal_redirects_after_an_htmx_success(
         follow_redirects=False,
     )
     assert response.status_code == 204
-    assert response.headers["HX-Redirect"] == f"/projects/{project.slug}"
+    assert response.headers["HX-Redirect"] == f"/projects/{project.slug}/backlog"
     assert response.text == ""
 
 
-def test_non_htmx_ticket_submission_redirects_to_the_project(
+def test_non_htmx_backlog_submission_redirects_to_the_backlog(
     client, make_user, make_project, login_as
 ):
     owner = make_user(email="ada@example.com")
@@ -97,7 +97,30 @@ def test_non_htmx_ticket_submission_redirects_to_the_project(
     )
 
     assert response.status_code == 303
-    assert response.headers["location"] == f"/projects/{project.slug}"
+    assert response.headers["location"] == f"/projects/{project.slug}/backlog"
+
+
+def test_default_destination_files_the_ticket_in_the_backlog_not_the_active_sprint(
+    client, active_sprint, engine, login_as
+):
+    owner, project, _ = active_sprint
+    login_as(owner.email)
+
+    response = client.post(
+        f"/projects/{project.slug}/tickets",
+        data={
+            "title": "Login fails",
+            "type": "BUG",
+            "sprint_id": "",
+            "_csrf": make_csrf_token(owner.id),
+        },
+    )
+
+    assert response.url.path == f"/projects/{project.slug}/backlog"
+    assert "Login fails" in response.text
+    with Session(engine) as session:
+        ticket = session.exec(select(Ticket).where(Ticket.title == "Login fails")).one()
+    assert ticket.sprint_id is None
 
 
 def test_the_created_ticket_appears_on_the_board(client, active_sprint, login_as):
@@ -232,7 +255,7 @@ def test_five_interactions_or_fewer(client, active_sprint, login_as):
     assert len(required) <= 2, "only title and type may be required"
 
 
-def test_backlog_without_open_sprints_hides_new_ticket_but_keeps_legacy_post(
+def test_member_can_file_a_ticket_without_any_open_sprint(
     client, make_user, make_project, add_member, engine, login_as
 ):
     owner = make_user(email="ada@example.com")
@@ -252,8 +275,8 @@ def test_backlog_without_open_sprints_hides_new_ticket_but_keeps_legacy_post(
             select(Ticket).where(Ticket.project_id == project.id, Ticket.ticket_number == 1)
         ).one()
 
-    assert "New ticket" not in page.text
-    assert ">Backlog</option>" not in page.text
+    assert 'x-ref="ticketModalOpener"' in page.text
+    assert '<option value="" selected>Backlog</option>' in page.text
     assert response.status_code == 303
     assert ticket.sprint_id is None
 
@@ -287,7 +310,7 @@ def test_backlog_modal_lists_only_this_projects_open_sprints(
 
     page = client.get(f"/projects/{project.slug}/backlog").text
 
-    assert ">Backlog</option>" not in page
+    assert '<option value="" selected>Backlog</option>' in page
     assert f'<option value="{active.id}">Sprint 1</option>' in page
     assert f'<option value="{planning.id}">Next sprint</option>' in page
     assert "Foreign sprint" not in page

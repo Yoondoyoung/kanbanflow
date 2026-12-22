@@ -14,9 +14,7 @@
       {% include "partials/sprint_selector.html" %}
     </div>
     <div class="project-actions"{% if role == 'OWNER' %} data-testid="owner-planning-controls"{% endif %}>
-      {% if destination_sprints %}
       <button class="app-secondary-button" type="button" x-ref="ticketModalOpener" @click="$refs.ticketModal.showModal(); $nextTick(() => $refs.ticketTitle.focus())">New ticket</button>
-      {% endif %}
       {% if role == 'OWNER' and not planning_sprint %}
       <button class="app-primary-button" type="button" x-ref="sprintFormOpener" @click="$refs.sprintForm.showModal()">Add sprint</button>
       {% endif %}
@@ -89,9 +87,7 @@
   <div id="ticket-detail-root" class="ticket-detail-root" aria-live="polite" @htmx:before-swap.camel="if ($event.detail.xhr.status === 422 && ($event.detail.xhr.getResponseHeader('Content-Type') || '').startsWith('text/html')) { $event.detail.shouldSwap = true; $event.detail.isError = false; $event.detail.target = $el; $event.detail.swapOverride = 'innerHTML' }"></div>
   {% endif %}
 
-{% if destination_sprints %}
 {% include "partials/ticket_modal.html" %}
-{% endif %}
   {% if role == 'OWNER' %}
   <dialog x-ref="sprintForm" class="app-dialog" aria-labelledby="sprint-form-heading" @close="$refs.sprintFormOpener.focus()">
     {% include "partials/sprint_form.html" %}

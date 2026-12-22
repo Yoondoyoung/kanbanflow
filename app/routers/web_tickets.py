@@ -660,7 +660,7 @@ def create_ticket_form(
     # this form bypasses any Pydantic schema), and the TICKET_CREATED notification all live
     # there exactly once.
     try:
-        create_ticket(
+        ticket = create_ticket(
             session,
             project,
             user,
@@ -676,11 +676,11 @@ def create_ticket_form(
         # Not a page and not JSON: the modal's error slot renders whatever text comes back
         # (see partials/ticket_modal.html's htmx:after-request handler), so plain text is enough.
         return Response(str(exc.detail), status_code=exc.status_code, media_type="text/plain")
+    # The board shows only sprint tickets, so land where the new ticket is visible.
+    target = f"/projects/{project.slug}" + ("" if ticket.sprint_id else "/backlog")
     if request.headers.get("HX-Request"):
-        response = Response(status_code=status.HTTP_204_NO_CONTENT)
-        response.headers["HX-Redirect"] = f"/projects/{project.slug}"
-        return response
-    return RedirectResponse(f"/projects/{project.slug}", status_code=status.HTTP_303_SEE_OTHER)
+        return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"HX-Redirect": target})
+    return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/projects/{slug}/tickets/{ticket_number}/status", dependencies=[Depends(verify_csrf)])
