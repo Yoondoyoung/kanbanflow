@@ -456,6 +456,28 @@ def reconcile_pull_request_links(
 _PR_START_ACTIONS = {"opened", "reopened", "ready_for_review"}
 
 
+def _has_unfinished_pull_request(session: Session, ticket: Ticket) -> bool:
+    # A repository that is no longer active sends no events, so its pull requests would look
+    # open forever.
+    return (
+        session.exec(
+            select(GitHubArtifact.id)
+            .join(TicketGitLink, TicketGitLink.artifact_id == GitHubArtifact.id)
+            .join(
+                ProjectGitHubRepository,
+                ProjectGitHubRepository.id == GitHubArtifact.repository_connection_id,
+            )
+            .where(
+                TicketGitLink.ticket_id == ticket.id,
+                GitHubArtifact.kind == GitHubArtifactKind.PULL_REQUEST,
+                GitHubArtifact.state.in_((GitHubArtifactState.OPEN, GitHubArtifactState.DRAFT)),
+                ProjectGitHubRepository.active.is_(True),
+            )
+        ).first()
+        is not None
+    )
+
+
 def advance_tickets_for_pull_request(
     session: Session,
     connection: ProjectGitHubRepository,
@@ -464,8 +486,10 @@ def advance_tickets_for_pull_request(
     texts: Iterable[str | None],
     tasks: BackgroundTasks | None = None,
 ) -> None:
-    """Move the tickets a PR mentions: start work on open, finish on merge.
+    """Move the tickets a PR mentions: start work on open, finish on the last merge.
 
+    A merge leaves a ticket alone while another linked PR is still open or draft.
+    Closing that PR without merging does not finish the ticket; a person decides then.
     Never moves a ticket backward, so a manual move or a later push to the
     same PR is left alone. The board has no review column, so a review
     request changes nothing.
@@ -481,7 +505,9 @@ def advance_tickets_for_pull_request(
         return
     project = session.get(Project, connection.project_id)
     for ticket in _matching_tickets(session, connection, texts):
-        if ticket.status in movable:
+        if ticket.status not in movable:
+            continue
+        if target is not TicketStatus.DONE or not _has_unfinished_pull_request(session, ticket):
             set_status(session, ticket, target, project=project, tasks=tasks, commit=False)
 
 
