@@ -104,9 +104,11 @@ def post_close_sprint(
     session: Session = Depends(get_session),
 ) -> Sprint:
     sprint = _sprint_access(sprint_id, user, session, owner=True)
-    next_sprint = session.get(Sprint, body.next_sprint_id)
-    if next_sprint is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Sprint not found")
+    next_sprint = None
+    if body.next_sprint_id is not None:
+        next_sprint = session.get(Sprint, body.next_sprint_id)
+        if next_sprint is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Sprint not found")
     return close_sprint(session, sprint, next_sprint)
 
 

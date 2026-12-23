@@ -346,6 +346,57 @@ def test_start_sprint_rolls_back_an_active_index_race(session, make_user, make_p
     assert sprint.status is SprintStatus.PLANNING
 
 
+def test_close_to_backlog_unschedules_unfinished_tickets_and_keeps_their_history(
+    session, make_user, make_project
+):
+    owner = make_user(email="ada@example.com")
+    project = make_project(owner)
+    active = Sprint(
+        project_id=project.id,
+        name="Sprint 1",
+        goal="Ship checkout",
+        status=SprintStatus.ACTIVE,
+        start_date=date(2026, 9, 21),
+        end_date=date(2026, 9, 28),
+    )
+    done = Ticket(
+        ticket_number=1,
+        project_id=project.id,
+        sprint_id=active.id,
+        title="Done",
+        status=TicketStatus.DONE,
+        story_points=5,
+        creator_id=owner.id,
+    )
+    unfinished = Ticket(
+        ticket_number=2,
+        project_id=project.id,
+        sprint_id=active.id,
+        title="Unfinished",
+        status=TicketStatus.IN_PROGRESS,
+        story_points=3,
+        first_sprint_entered_at=datetime(2026, 9, 20, 9),
+        creator_id=owner.id,
+    )
+    session.add_all([active, done, unfinished])
+    session.commit()
+
+    closed = close_sprint(session, active, None)
+
+    session.refresh(done)
+    session.refresh(unfinished)
+    assert (closed.status, closed.completed_points) == (SprintStatus.CLOSED, 5)
+    assert done.sprint_id == active.id
+    assert unfinished.sprint_id is None
+    assert unfinished.status is TicketStatus.IN_PROGRESS
+    # Missing a sprint ages a ticket the same way wherever it goes next.
+    assert (unfinished.rollover_count, unfinished.delayed_days) == (1, 8)
+    history = session.exec(
+        select(SprintTicketHistory).where(SprintTicketHistory.ticket_id == unfinished.id)
+    ).one()
+    assert (history.sprint_id, history.was_completed) == (active.id, False)
+
+
 def test_close_snapshots_and_rolls_over_unfinished_tickets(session, make_user, make_project):
     owner = make_user(email="ada@example.com")
     project = make_project(owner)

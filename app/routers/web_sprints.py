@@ -182,6 +182,10 @@ def _repeat_rollovers(sprint: Sprint, times: dict[tuple[str, str], int]) -> int:
     return sum(count >= 2 for (sprint_id, _), count in times.items() if sprint_id == sprint.id)
 
 
+# The close form's value for "no next sprint"; blank means the owner has not chosen yet.
+BACKLOG_DESTINATION = "backlog"
+
+
 def _close_preview(
     request: Request,
     session: Session,
@@ -467,25 +471,16 @@ def close_sprint_form(
 ) -> Response:
     project, _ = access
     sprint = _project_sprint(session, project, sprint_id)
-    if not next_sprint_id:
+    to_backlog = next_sprint_id == BACKLOG_DESTINATION
+    next_sprint = None if to_backlog else session.get(Sprint, next_sprint_id)
+    if next_sprint is None and not to_backlog:
         return _close_preview(
             request,
             session,
             user,
             project,
             sprint,
-            error="Select a planning sprint",
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-    next_sprint = session.get(Sprint, next_sprint_id)
-    if next_sprint is None:
-        return _close_preview(
-            request,
-            session,
-            user,
-            project,
-            sprint,
-            error="Select a planning sprint",
+            error="Select a planning sprint or the backlog",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     try:

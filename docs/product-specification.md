@@ -425,14 +425,15 @@ version-control-native case.
 
 ### Workflow 8: Close a sprint, preserving history and rolling over
 - **Actor:** `OWNER`.
-- **Starting condition:** An `ACTIVE` sprint exists; a `PLANNING` sprint has
-  already been prepared (Workflow 3) as the rollover destination.
+- **Starting condition:** An `ACTIVE` sprint exists. The rollover destination
+  is a prepared `PLANNING` sprint (Workflow 3) or the backlog
+  (`"next_sprint_id": null`).
 - **Steps:** (1) `POST /api/v1/sprints/{id}/close` with
   `{"next_sprint_id": "<planning sprint id>"}`. (2) Within one transaction:
   a `SprintTicketHistory` row is written per ticket (`status_at_close`,
   `story_points_at_close`, `was_completed`); `completed_points` is summed
   over `DONE` tickets and frozen on the closing sprint; every non-`DONE`
-  ticket is moved to the named next sprint with its `status` preserved,
+  ticket is moved to the named destination with its `status` preserved,
   `rollover_count` incremented, and `delayed_days` computed from
   `first_sprint_entered_at` and frozen; the sprint flips to `CLOSED`.
 - **Expected result:** Velocity and per-ticket close state are preserved

@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.models import Sprint, SprintStatus, SprintTicketHistory, Ticket, TicketStatus
+from app.services import create_ticket
 
 
 def _sprint(project, name, status, start_date):
@@ -164,6 +165,25 @@ def test_close_requires_next_sprint_id(client, session, make_user, make_project,
     response = client.post(f"/api/v1/sprints/{sprint.id}/close", json={})
 
     assert response.status_code == 422
+
+
+def test_null_next_sprint_id_sends_unfinished_tickets_to_the_backlog(
+    client, session, make_user, make_project, login_as
+):
+    owner = make_user(email="ada@example.com")
+    project = make_project(owner)
+    active = _sprint(project, "Sprint 1", SprintStatus.ACTIVE, date(2026, 9, 21))
+    session.add(active)
+    session.commit()
+    ticket = create_ticket(session, project, owner, title="Unfinished", sprint_id=active.id)
+    login_as(owner.email)
+
+    response = client.post(f"/api/v1/sprints/{active.id}/close", json={"next_sprint_id": None})
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "CLOSED"
+    session.refresh(ticket)
+    assert ticket.sprint_id is None
 
 
 def test_owner_can_close_sprint(client, session, make_user, make_project, login_as):

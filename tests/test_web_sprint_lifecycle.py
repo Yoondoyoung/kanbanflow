@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from types import SimpleNamespace
 
@@ -167,14 +168,16 @@ def test_close_preview_shows_totals_destination_and_accessible_dialog(
     assert "@submit=\"$el.querySelector('[type=submit]').disabled = true\"" in response.text
 
 
-def test_close_preview_explains_how_to_create_a_rollover_destination(
+def _remove_planning_sprint(engine, world):
+    with Session(engine) as session:
+        session.delete(session.get(Sprint, world.next_sprint.id))
+        session.commit()
+
+
+def test_close_preview_defaults_to_the_backlog_without_a_planning_sprint(
     client, lifecycle_world, engine, login_as
 ):
-    with Session(engine) as session:
-        next_sprint = session.get(Sprint, lifecycle_world.next_sprint.id)
-        next_sprint.status = SprintStatus.CLOSED
-        session.add(next_sprint)
-        session.commit()
+    _remove_planning_sprint(engine, lifecycle_world)
 
     login_as(lifecycle_world.owner.email)
     response = client.get(
@@ -182,7 +185,71 @@ def test_close_preview_explains_how_to_create_a_rollover_destination(
     )
 
     assert response.status_code == 200
-    assert "Create a planning sprint from Backlog before closing this sprint." in response.text
+    assert '<option value="backlog" selected>Backlog</option>' in response.text
+
+
+def test_close_preview_makes_the_owner_choose_when_a_planning_sprint_exists(
+    client, lifecycle_world, login_as
+):
+    login_as(lifecycle_world.owner.email)
+
+    page = client.get(
+        f"/projects/{lifecycle_world.project.slug}/sprints/{lifecycle_world.active.id}/close"
+    ).text
+
+    assert '<select name="next_sprint_id" required>' in page
+    assert '<option value="backlog">Backlog</option>' in page
+    assert f'<option value="{lifecycle_world.next_sprint.id}">Sprint 2</option>' in page
+
+
+def test_owner_closes_sprint_and_sends_unfinished_tickets_to_the_backlog(
+    client, lifecycle_world, engine, login_as
+):
+    _remove_planning_sprint(engine, lifecycle_world)
+    login_as(lifecycle_world.owner.email)
+
+    response = client.post(
+        f"/projects/{lifecycle_world.project.slug}/sprints/{lifecycle_world.active.id}/close",
+        data={
+            "_csrf": make_csrf_token(lifecycle_world.owner.id),
+            "next_sprint_id": "backlog",
+        },
+    )
+
+    assert response.url.path == f"/projects/{lifecycle_world.project.slug}/backlog"
+    assert "Unfinished ticket" in response.text
+    assert "Done ticket" not in response.text
+    with Session(engine) as session:
+        sprint = session.get(Sprint, lifecycle_world.active.id)
+        assert (sprint.status, sprint.completed_points) == (SprintStatus.CLOSED, 3)
+
+
+def test_sprint_with_everything_done_closes_without_asking_for_a_destination(
+    client, lifecycle_world, engine, login_as
+):
+    with Session(engine) as session:
+        for ticket in session.exec(
+            select(Ticket).where(Ticket.sprint_id == lifecycle_world.active.id)
+        ):
+            ticket.status = TicketStatus.DONE
+            session.add(ticket)
+        session.commit()
+    login_as(lifecycle_world.owner.email)
+    url = f"/projects/{lifecycle_world.project.slug}/sprints/{lifecycle_world.active.id}/close"
+
+    page = client.get(url).text
+    destination = re.search(r'<input type="hidden" name="next_sprint_id" value="([^"]*)">', page)
+    response = client.post(
+        url,
+        data={
+            "_csrf": make_csrf_token(lifecycle_world.owner.id),
+            "next_sprint_id": destination.group(1) if destination else "",
+        },
+        follow_redirects=False,
+    )
+
+    assert "Unfinished tickets go to" not in page
+    assert response.status_code == 303
 
 
 def test_close_requires_a_planning_destination_without_mutation(
