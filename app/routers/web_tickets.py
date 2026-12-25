@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app import attachments, comments
+from app.activity import timeline
 from app.auth import (
     current_user,
     project_owner,
@@ -40,7 +41,6 @@ from app.models import (
     TicketStatus,
     TicketType,
     User,
-    utcnow,
 )
 from app.routers.web_common import COLUMNS, render
 from app.schemas import StatusUpdate, TicketUpdate
@@ -245,6 +245,7 @@ def _ticket_detail(
             "ticket_reference": reference,
             "branch_command": command,
             "development_rows": development,
+            "activity": timeline(session, ticket),
             "members": members,
             "comments": comments,
             "comment_error": comment_error,
@@ -523,6 +524,10 @@ def update_ticket_form(
     project, _ = project_and_member
     ticket = _project_ticket(session, project, ticket_number)
     is_hx = bool(request.headers.get("HX-Request"))
+    # Browsers submit textareas with CRLF; keep that from reading as an edit.
+    description = description.replace("\r\n", "\n")
+    resolution_notes = resolution_notes.replace("\r\n", "\n")
+    blocked_reason = blocked_reason.replace("\r\n", "\n")
     submitted_values = {
         "title": title,
         "description": description,
@@ -551,24 +556,7 @@ def update_ticket_form(
             sprint_id=sprint_id or None,
         ).model_dump(exclude_unset=True)
         status_update = StatusUpdate(status=status_value, resolution_notes=resolution_notes or None)
-        changed_fields = [
-            field for field, value in changes.items() if getattr(ticket, field) != value
-        ]
-        if ticket.status is not status_update.status:
-            changed_fields.append("status")
-        if changed_fields:
-            meta = dict(ticket.meta)
-            activity = list(meta.get("activity", []))
-            activity.append(
-                {
-                    "at": utcnow().isoformat(),
-                    "actor": user.name,
-                    "summary": f"Updated: {', '.join(changed_fields)}",
-                }
-            )
-            meta["activity"] = activity[-50:]
-            changes["meta"] = meta
-        update_ticket(session, ticket, project, commit=False, **changes)
+        update_ticket(session, ticket, project, actor=user, commit=False, **changes)
         ticket = set_status(
             session,
             ticket,
@@ -576,6 +564,7 @@ def update_ticket_form(
             status_update.resolution_notes,
             project=project,
             tasks=tasks,
+            actor=user,
         )
     except (ValidationError, ValueError) as exc:
         error = (
@@ -702,7 +691,7 @@ def change_status_form(
     # set_status (app/services.py) owns the transition rules -- completed_at,
     # resolution_notes preservation, idempotency, and the TICKET_DONE
     # notification -- shared with the JSON route (app/routers/api_tickets.py).
-    ticket = set_status(session, ticket, status_value, project=project, tasks=tasks)
+    ticket = set_status(session, ticket, status_value, project=project, tasks=tasks, actor=user)
     assignee_names = {}
     if ticket.assignee_id:
         assignee = session.get(User, ticket.assignee_id)

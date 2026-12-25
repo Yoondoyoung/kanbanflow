@@ -196,6 +196,20 @@ class Ticket(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class TicketEvent(SQLModel, table=True):
+    """One changed ticket field; app/activity.py writes and words these."""
+
+    __tablename__ = "ticket_event"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    ticket_id: str = Field(foreign_key="ticket.id", index=True)
+    actor_id: str | None = Field(default=None, foreign_key="user.id")
+    field: str = Field(max_length=30)
+    old_value: str | None = Field(default=None, max_length=500)
+    new_value: str | None = Field(default=None, max_length=500)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class TicketComment(SQLModel, table=True):
     __tablename__ = "ticket_comment"
 

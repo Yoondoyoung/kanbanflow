@@ -489,7 +489,7 @@ def close_sprint_form(
             review["goal_achieved"] = goal_achieved == "yes"
         if review_notes:
             review["review_notes"] = review_notes
-        close_sprint(session, sprint, next_sprint, **review)
+        close_sprint(session, sprint, next_sprint, actor=user, **review)
     except HTTPException as exc:
         return _close_preview(
             request,
@@ -512,10 +512,11 @@ def assign_tickets_to_planning_sprint(
     sprint_id: str,
     ticket_ids: list[str] = _TICKET_IDS_FORM,
     access: tuple[Project, ProjectMember] = Depends(project_owner),
+    user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ) -> Response:
     project, _ = access
-    plan_backlog_tickets(session, project, sprint_id, ticket_ids)
+    plan_backlog_tickets(session, project, sprint_id, ticket_ids, actor=user)
     return RedirectResponse(
         f"/projects/{project.slug}/backlog", status_code=status.HTTP_303_SEE_OTHER
     )

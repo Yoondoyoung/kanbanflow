@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, select
 
 from app import attachments
+from app.activity import record_changes
 from app.auth import hash_password, verify_password
 from app.config import settings
 from app.db import begin_write
@@ -36,6 +37,7 @@ from app.models import (
     Ticket,
     TicketAttachment,
     TicketComment,
+    TicketEvent,
     TicketGitLink,
     TicketStatus,
     TicketType,
@@ -463,6 +465,7 @@ def delete_ticket_record(session: Session, ticket: Ticket) -> None:
     session.execute(delete(TicketAttachment).where(TicketAttachment.ticket_id == ticket.id))
     session.execute(delete(TicketGitLink).where(TicketGitLink.ticket_id == ticket.id))
     session.execute(delete(TicketComment).where(TicketComment.ticket_id == ticket.id))
+    session.execute(delete(TicketEvent).where(TicketEvent.ticket_id == ticket.id))
     session.delete(ticket)
     session.commit()
     for attachment_id in attachment_ids:  # after commit: a failure leaves an orphan file only
@@ -503,6 +506,7 @@ def delete_project(session: Session, project: Project, confirm: str) -> None:
     ticket_ids = select(Ticket.id).where(Ticket.project_id == project.id)
     session.execute(delete(TicketAttachment).where(TicketAttachment.project_id == project.id))
     session.execute(delete(TicketComment).where(TicketComment.ticket_id.in_(ticket_ids)))
+    session.execute(delete(TicketEvent).where(TicketEvent.ticket_id.in_(ticket_ids)))
     session.execute(delete(Ticket).where(Ticket.project_id == project.id))
     session.execute(delete(Sprint).where(Sprint.project_id == project.id))
     session.execute(delete(ProjectMember).where(ProjectMember.project_id == project.id))
@@ -614,6 +618,7 @@ def close_sprint(
     *,
     goal_achieved: bool | None = None,
     review_notes: str | None = None,
+    actor: User | None = None,
 ) -> Sprint:
     """Close an active sprint; unfinished tickets move to next_sprint, or the backlog if None."""
     try:
@@ -657,6 +662,7 @@ def close_sprint(
         for ticket in tickets:
             if ticket.status is TicketStatus.DONE:
                 continue
+            record_changes(session, ticket, actor, sprint_id=next_sprint_id)
             ticket.sprint_id = next_sprint_id
             ticket.rollover_count += 1
             ticket.delayed_days = (
@@ -757,7 +763,12 @@ def reorder_backlog_ticket(
 
 
 def plan_backlog_tickets(
-    session: Session, project: Project, sprint_id: str, ticket_ids: list[str]
+    session: Session,
+    project: Project,
+    sprint_id: str,
+    ticket_ids: list[str],
+    *,
+    actor: User | None = None,
 ) -> Sprint:
     """Move backlog tickets (no sprint yet) into the project's planning sprint, all or none."""
     sprint = session.exec(
@@ -780,7 +791,7 @@ def plan_backlog_tickets(
         raise NotFound("Ticket not found")
     try:
         for ticket in tickets:
-            update_ticket(session, ticket, project, sprint_id=sprint.id, commit=False)
+            update_ticket(session, ticket, project, sprint_id=sprint.id, actor=actor, commit=False)
         session.commit()
     except Exception:
         session.rollback()
@@ -874,7 +885,13 @@ def create_ticket(
 
 
 def update_ticket(
-    session: Session, ticket: Ticket, project: Project, *, commit: bool = True, **changes
+    session: Session,
+    ticket: Ticket,
+    project: Project,
+    *,
+    actor: User | None = None,
+    commit: bool = True,
+    **changes,
 ) -> Ticket:
     for field, value in changes.items():
         if value is None and field not in NULLABLE_TICKET_FIELDS:
@@ -891,6 +908,7 @@ def update_ticket(
             raise Invalid("title must not be empty")
     if changes.get("sprint_id") is not None and ticket.first_sprint_entered_at is None:
         ticket.first_sprint_entered_at = utcnow()
+    record_changes(session, ticket, actor, **changes)
     for field, value in changes.items():
         setattr(ticket, field, value)
     session.add(ticket)
@@ -908,6 +926,7 @@ def set_status(
     *,
     project: Project | None = None,
     tasks: BackgroundTasks | None = None,
+    actor: User | None = None,
     commit: bool = True,
 ) -> Ticket:
     # commit=False leaves the transaction to the caller (the GitHub webhook
@@ -922,11 +941,13 @@ def set_status(
             ticket.completed_at = utcnow()
     else:
         ticket.completed_at = None
+    record_changes(session, ticket, actor, status=new_status)
     ticket.status = new_status
     # resolution_notes is only overwritten when the request supplies one; it
     # is never cleared as a side effect of leaving DONE (ADR: losing an
     # author's note to a mis-clicked dropdown is worse than a stale one).
     if resolution_notes is not None:
+        record_changes(session, ticket, actor, resolution_notes=resolution_notes)
         ticket.resolution_notes = resolution_notes
     session.add(ticket)
     if commit:
