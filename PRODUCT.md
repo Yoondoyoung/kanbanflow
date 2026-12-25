@@ -16,7 +16,7 @@ An engineering workflow tracker with two first-class interfaces onto one domain 
 
 ## Positioning
 
-One source of truth driven from both sides: tickets move from MCP tool calls and `Closes #<n>` commits as well as from the web board, so the web view reflects what engineers actually did rather than what someone remembered to drag.
+One source of truth driven from both sides: tickets move from MCP tool calls and pull requests that name them (opening one starts the ticket, merging the last one finishes it) as well as from the web board, so the web view reflects what engineers actually did rather than what someone remembered to drag.
 
 ## Operating Context
 
