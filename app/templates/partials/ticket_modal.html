@@ -33,6 +33,12 @@
         </select>
       </div>
       <div>
+        <label for="ticket-priority">Priority</label>
+        <select id="ticket-priority" name="priority">
+          {% for value in priorities %}<option value="{{ value.value }}"{% if value.value == 'MEDIUM' %} selected{% endif %}>{{ value.value|capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
         <label for="ticket-description">Details</label>
         <textarea id="ticket-description" name="description" rows="4"
                   placeholder="Markdown supported"></textarea>

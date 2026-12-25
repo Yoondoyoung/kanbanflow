@@ -272,6 +272,10 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
 .ticket-card-title { font-size: 15px; font-weight: 500; line-height: 1.4; overflow-wrap: break-word; padding: var(--space-3) var(--space-3) 0; }
 .ticket-card-meta { color: var(--muted); display: flex; flex-wrap: wrap; font-size: 13px; gap: 0 var(--space-2); padding: var(--space-1) var(--space-3) 0; }
 .ticket-card-meta > * + *::before { content: "·"; margin-right: var(--space-2); }
+.ticket-signals { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-3) 0; }
+.ticket-signal { border: 1px solid var(--control-border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; font-weight: 650; max-width: 100%; overflow: hidden; padding: 1px 6px; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-signal.is-risk { border-color: var(--danger); color: var(--danger); }
+.sprint-summary dd a { color: var(--accent-text); }
 .ticket-priority { color: var(--text); font-weight: 700; }
 .ticket-due-date.is-overdue { color: var(--accent-text); font-weight: 700; }
 .ticket-stage { display: grid; gap: 3px; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: var(--space-3); }

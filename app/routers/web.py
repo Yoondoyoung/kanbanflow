@@ -36,6 +36,7 @@ from app.models import (
     TicketType,
     User,
 )
+from app.routers.web_cards import card_context, risk_reasons
 from app.routers.web_common import COLUMNS, BlankAsNone, render
 from app.services import (
     create_project,
@@ -172,6 +173,7 @@ def board(
     assignee_id: str | None = None,
     type_filter: str | None = _TYPE_FILTER_QUERY,
     priority: str | None = None,
+    risk: bool = False,
 ) -> Response:
     if user is None:
         return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -216,10 +218,12 @@ def board(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Sprint not found")
 
     sprint_summary = None
+    at_risk_ids = None
     if sprint.status is SprintStatus.ACTIVE:
         summary_tickets = session.exec(select(Ticket).where(Ticket.sprint_id == sprint.id)).all()
         done = [ticket for ticket in summary_tickets if ticket.status is TicketStatus.DONE]
         total = len(summary_tickets)
+        at_risk_ids = [t.id for t in summary_tickets if risk_reasons(t, date.today())]
         sprint_summary = {
             "completed_count": len(done),
             "total_count": total,
@@ -227,14 +231,7 @@ def board(
             "completed_points": sum(ticket.story_points or 0 for ticket in done),
             "total_points": sum(ticket.story_points or 0 for ticket in summary_tickets),
             "rollover_count": sum(ticket.rollover_count > 0 for ticket in summary_tickets),
-            "at_risk_count": sum(
-                bool(ticket.blocked_reason)
-                or (ticket.due_date is not None and ticket.due_date < date.today())
-                or ticket.rollover_count >= 2
-                or (ticket.delayed_days or 0) >= 14
-                for ticket in summary_tickets
-                if ticket.status is not TicketStatus.DONE
-            ),
+            "at_risk_count": len(at_risk_ids),
         }
 
     filters = [Ticket.project_id == project.id, Ticket.sprint_id == sprint.id]
@@ -246,6 +243,8 @@ def board(
         filters.append(Ticket.type == type_filter)
     if priority:
         filters.append(Ticket.priority == priority)
+    if risk and at_risk_ids is not None:
+        filters.append(Ticket.id.in_(at_risk_ids))
 
     tickets_by_status = {}
     truncated_columns = set()
@@ -294,7 +293,8 @@ def board(
             "ticket_types": TicketType,
             "priorities": Priority,
             "members": members,
-            "assignee_names": {member.id: member.name or member.email for member in members},
+            **card_context(session, [t for column in tickets_by_status.values() for t in column]),
+            "risk": risk,
             "destination_sprints": session.exec(
                 select(Sprint)
                 .where(
@@ -303,7 +303,6 @@ def board(
                 )
                 .order_by(Sprint.start_date)
             ).all(),
-            "today": date.today(),
         },
         session=session,
     )

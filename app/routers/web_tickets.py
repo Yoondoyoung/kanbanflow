@@ -42,6 +42,7 @@ from app.models import (
     TicketType,
     User,
 )
+from app.routers.web_cards import card_context
 from app.routers.web_common import COLUMNS, render
 from app.schemas import StatusUpdate, TicketUpdate
 from app.services import (
@@ -56,6 +57,7 @@ router = APIRouter(tags=["web"])
 
 # Hoisted so `Form(...)` isn't called in an argument default (ruff B008).
 _DEFAULT_TICKET_TYPE = Form(TicketType.TASK)
+_DEFAULT_PRIORITY = Form(Priority.MEDIUM)
 _STATUS_FORM_FIELD = Form(..., alias="status")
 _MENTION_IDS_FORM = Form(None)
 _FILES_FORM = File(...)
@@ -281,11 +283,6 @@ def ticket_detail(
     project, _ = project_and_member
     ticket = _project_ticket(session, project, ticket_number)
     if card:
-        assignee_names = {}
-        if ticket.assignee_id:
-            assignee = session.get(User, ticket.assignee_id)
-            if assignee:
-                assignee_names[assignee.id] = assignee.name or assignee.email
         return render(
             request,
             "partials/ticket_card.html",
@@ -293,8 +290,7 @@ def ticket_detail(
                 "user": user,
                 "project": project,
                 "ticket": ticket,
-                "assignee_names": assignee_names,
-                "today": date.today(),
+                **card_context(session, [ticket]),
             },
         )
     return _ticket_detail(
@@ -637,6 +633,7 @@ def create_ticket_form(
     title: str = Form(...),
     type: TicketType = _DEFAULT_TICKET_TYPE,
     description: str = Form(""),
+    priority: Priority = _DEFAULT_PRIORITY,
     sprint_id: str | None = Form(None),
     due_date: date | None = _DUE_DATE_FORM,
     project_and_member: tuple[Project, ProjectMember] = Depends(project_writer),
@@ -656,7 +653,7 @@ def create_ticket_form(
             title=title,
             description=description,
             type=type,
-            priority=Priority.MEDIUM,
+            priority=priority,
             due_date=due_date,
             sprint_id=sprint_id,
             tasks=tasks,
@@ -692,11 +689,6 @@ def change_status_form(
     # resolution_notes preservation, idempotency, and the TICKET_DONE
     # notification -- shared with the JSON route (app/routers/api_tickets.py).
     ticket = set_status(session, ticket, status_value, project=project, tasks=tasks, actor=user)
-    assignee_names = {}
-    if ticket.assignee_id:
-        assignee = session.get(User, ticket.assignee_id)
-        if assignee:
-            assignee_names[assignee.id] = assignee.name or assignee.email
     # Ruling R41: the card needs csrf_token to render its status control with a
     # working token, or the *next* status change on this page 403s.
     return render(
@@ -707,7 +699,6 @@ def change_status_form(
             "project": project,
             "ticket": ticket,
             "columns": COLUMNS,
-            "assignee_names": assignee_names,
-            "today": date.today(),
+            **card_context(session, [ticket]),
         },
     )
