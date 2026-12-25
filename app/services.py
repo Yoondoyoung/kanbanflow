@@ -746,7 +746,11 @@ def reorder_backlog_ticket(
     begin_write(session)  # two moves at once must swap ranks from the same order
     tickets = session.exec(
         select(Ticket)
-        .where(Ticket.project_id == project.id, Ticket.sprint_id.is_(None))
+        .where(
+            Ticket.project_id == project.id,
+            Ticket.sprint_id.is_(None),
+            Ticket.status != TicketStatus.DONE,  # same rows as the backlog page
+        )
         .order_by(Ticket.backlog_rank.desc())
     ).all()
     index = next((i for i, ticket in enumerate(tickets) if ticket.id == ticket_id), None)
@@ -770,12 +774,12 @@ def plan_backlog_tickets(
     *,
     actor: User | None = None,
 ) -> Sprint:
-    """Move backlog tickets (no sprint yet) into the project's planning sprint, all or none."""
+    """Move backlog tickets (no sprint yet) into a planning or active sprint, all or none."""
     sprint = session.exec(
         select(Sprint).where(
             Sprint.id == sprint_id,
             Sprint.project_id == project.id,
-            Sprint.status == SprintStatus.PLANNING,
+            Sprint.status.in_((SprintStatus.PLANNING, SprintStatus.ACTIVE)),
         )
     ).first()
     if sprint is None:

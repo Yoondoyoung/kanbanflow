@@ -273,7 +273,7 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
 .ticket-card-meta { color: var(--muted); display: flex; flex-wrap: wrap; font-size: 13px; gap: 0 var(--space-2); padding: var(--space-1) var(--space-3) 0; }
 .ticket-card-meta > * + *::before { content: "·"; margin-right: var(--space-2); }
 .ticket-signals { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding: var(--space-1) var(--space-3) 0; }
-.ticket-signal { border: 1px solid var(--control-border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; font-weight: 650; max-width: 100%; overflow: hidden; padding: 1px 6px; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-signal { border: 1px solid var(--control-border); border-radius: var(--radius-sm); color: var(--text-secondary); font-size: 12px; display: -webkit-box; font-weight: 650; min-width: 0; overflow: hidden; overflow-wrap: anywhere; padding: 1px 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ticket-signal.is-risk { border-color: var(--danger); color: var(--danger); }
 .sprint-summary dd a { color: var(--accent-text); }
 .ticket-priority { color: var(--text); font-weight: 700; }
@@ -307,7 +307,6 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
 .backlog-planning-sprint { align-items: center; display: flex; gap: var(--space-4); justify-content: space-between; margin-bottom: var(--space-4); padding: var(--space-3); }
 .backlog-planning-sprint h2, .backlog-list h2 { font-size: 18px; margin: 0; }
 .backlog-list-header { border-bottom: 1px solid var(--line); padding: var(--space-3); }
-.backlog-selection { display: grid; }
 .backlog-ticket { align-items: center; border-bottom: 1px solid var(--line); color: var(--text); display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-3); }
 .backlog-ticket-open { background: transparent; border: 0; color: inherit; flex: 1; font: inherit; min-height: 44px; padding: var(--space-1); text-align: left; }
 .backlog-ticket-open:hover { color: var(--accent-text); text-decoration: underline; }
@@ -323,7 +322,8 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
 .ticket-list-table td:not(:first-child) { color: var(--muted); }
 .ticket-list-table tbody tr:hover { background: var(--surface-inset); }
 .backlog-list .board-filters { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; padding: var(--space-3) var(--space-4); }
-.backlog-selection .app-secondary-button { justify-self: end; margin: var(--space-3); }
+.backlog-plan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; padding: var(--space-3); }
+.backlog-ticket-meta { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); min-width: 0; }
 
 .sprint-history, .settings-section { margin-bottom: var(--space-4); }
 .sprint-history-header, .backlog-list-header { border-bottom: 1px solid var(--line); padding: var(--space-3) var(--space-4); }
@@ -434,7 +434,7 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
   .app-page, .auth-page { padding-left: 0; padding-right: 0; }
   .project-header { align-items: stretch; flex-direction: column; }
   .project-actions { justify-content: space-between; }
-  .project-actions, .board-filters, .board-filter-controls, .integration-card .app-form, .backlog-selection, .sprint-history-metrics { align-items: stretch; }
+  .project-actions, .board-filters, .board-filter-controls, .integration-card .app-form, .sprint-history-metrics { align-items: stretch; }
   .sprint-selector { align-items: stretch; flex-direction: column; }
   .sprint-selector select { max-width: none; width: 100%; }
   .ticket-detail-modal { border-width: 0; height: 100dvh; max-height: none; max-width: none; padding: var(--space-5) var(--space-4); width: 100%; }
