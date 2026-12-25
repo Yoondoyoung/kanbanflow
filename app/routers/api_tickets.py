@@ -181,7 +181,7 @@ def patch_ticket(
 ) -> Ticket:
     ticket, project, _ = load_ticket_for_write(ticket_id, user, session)
     data = body.model_dump(exclude_unset=True)
-    return update_ticket(session, ticket, project, **data)
+    return update_ticket(session, ticket, project, actor=user, **data)
 
 
 @router.patch("/tickets/{ticket_id}/status", response_model=TicketOut)
@@ -194,7 +194,13 @@ def patch_status(
 ) -> Ticket:
     ticket, project, _ = load_ticket_for_write(ticket_id, user, session)
     return set_status(
-        session, ticket, body.status, body.resolution_notes, project=project, tasks=tasks
+        session,
+        ticket,
+        body.status,
+        body.resolution_notes,
+        project=project,
+        tasks=tasks,
+        actor=user,
     )
 
 

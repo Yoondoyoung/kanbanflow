@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
@@ -20,6 +21,7 @@ from app.models import (
     TicketType,
     User,
 )
+from app.routers.web_cards import risk_reasons
 from app.routers.web_common import BlankAsNone, render
 from app.schemas import SprintCreate
 from app.services import (
@@ -53,7 +55,11 @@ def _backlog(
             Sprint.status == SprintStatus.PLANNING,
         )
     ).first()
-    filters = [Ticket.project_id == project.id, Ticket.sprint_id.is_(None)]
+    filters = [
+        Ticket.project_id == project.id,
+        Ticket.sprint_id.is_(None),
+        Ticket.status != TicketStatus.DONE,
+    ]
     if q:
         filters.append(Ticket.title.ilike(f"%{q.strip()}%"))
     if priority:
@@ -96,6 +102,7 @@ def _backlog(
             ),
             "recent_velocity": recent_velocity,
             "tickets": tickets,
+            "risks": {ticket.id: risk_reasons(ticket, date.today()) for ticket in tickets},
             "q": q,
             "priority_filter": priority,
             "type_filter": type_filter,
@@ -323,6 +330,7 @@ def sprint_history_detail(
             "selected_sprint_id": sprint.id,
             "history": rows,
             "rollover_count": sum(not entry.was_completed for entry, _ in rows),
+            "added_count": sum(entry.added_after_start for entry, _ in rows),
             "repeat_rollovers": _repeat_rollovers(sprint, times),
             "times_rolled_over": times,
             "report": get_report(session, sprint),
@@ -489,7 +497,7 @@ def close_sprint_form(
             review["goal_achieved"] = goal_achieved == "yes"
         if review_notes:
             review["review_notes"] = review_notes
-        close_sprint(session, sprint, next_sprint, **review)
+        close_sprint(session, sprint, next_sprint, actor=user, **review)
     except HTTPException as exc:
         return _close_preview(
             request,
@@ -508,14 +516,15 @@ def close_sprint_form(
 
 
 @router.post("/projects/{slug}/sprints/{sprint_id}/tickets", dependencies=[Depends(verify_csrf)])
-def assign_tickets_to_planning_sprint(
+def assign_tickets_to_sprint(
     sprint_id: str,
     ticket_ids: list[str] = _TICKET_IDS_FORM,
     access: tuple[Project, ProjectMember] = Depends(project_owner),
+    user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ) -> Response:
     project, _ = access
-    plan_backlog_tickets(session, project, sprint_id, ticket_ids)
+    plan_backlog_tickets(session, project, sprint_id, ticket_ids, actor=user)
     return RedirectResponse(
         f"/projects/{project.slug}/backlog", status_code=status.HTTP_303_SEE_OTHER
     )

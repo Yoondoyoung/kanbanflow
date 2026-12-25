@@ -148,13 +148,12 @@
         {% endfor %}
       </div>
     </section>
-    {% set activity = (ticket.meta|default({})).get('activity', []) %}
     {% if activity %}
     <section class="ticket-development" aria-labelledby="ticket-activity-heading">
       <h3 id="ticket-activity-heading">Activity</h3>
-      <div class="ticket-development-list">
-        {% for item in activity|reverse %}<p class="sprint-meta"><strong>{{ item.actor }}</strong> · {{ item.summary }} · <time datetime="{{ item.at }}" data-local-time>{{ item.at }}</time></p>{% endfor %}
-      </div>
+      <ol class="ticket-activity">
+        {% for item in activity %}<li class="sprint-meta"><strong>{{ item.actor }}</strong> · {{ item.text }} · <time datetime="{{ item.at.isoformat() }}Z" data-local-time>{{ item.at.strftime('%b %-d, %Y · %-I:%M %p UTC') }}</time></li>{% endfor %}
+      </ol>
     </section>
     {% endif %}
   </form>

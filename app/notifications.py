@@ -26,7 +26,9 @@ _HEADLINES = {
 _UNASSIGNED = "Unassigned"
 
 
-def build_payload(project: Project, event: str, ticket: Ticket) -> dict:
+def build_payload(
+    project: Project, event: str, ticket: Ticket, assignee_name: str | None = None
+) -> dict:
     return {
         "event": event,
         "project_id": project.id,
@@ -38,6 +40,7 @@ def build_payload(project: Project, event: str, ticket: Ticket) -> dict:
         "type": ticket.type.value,
         "priority": ticket.priority.value,
         "assignee_id": ticket.assignee_id,
+        "assignee_name": assignee_name,
     }
 
 
@@ -54,7 +57,7 @@ def _headline(payload: dict) -> str:
 def _detail(payload: dict) -> str:
     if payload["event"] == EVENT_COMMENT_MENTION:
         return f"{payload['project_name']} · {payload['comment_excerpt']}"
-    assignee = payload["assignee_id"] or _UNASSIGNED
+    assignee = payload.get("assignee_name") or _UNASSIGNED
     return (
         f"{payload['project_name']} · {payload['type']} · "
         f"{payload['priority']} · {payload['status']} · {assignee}"
@@ -71,6 +74,7 @@ def format_slack(payload: dict) -> dict:
         **payload,
         "title": _escape_slack(payload["title"]),
         "project_name": _escape_slack(payload["project_name"]),
+        "assignee_name": _escape_slack(payload.get("assignee_name") or ""),
     }
     if payload["event"] == EVENT_COMMENT_MENTION:
         payload = {
@@ -201,7 +205,8 @@ def schedule(
         return
     from app.services import chat_webhooks
 
-    payload = build_payload(project, event, ticket)
+    assignee = session.get(User, ticket.assignee_id) if ticket.assignee_id else None
+    payload = build_payload(project, event, ticket, assignee.name if assignee else None)
     for webhook in chat_webhooks(session, project.id):
         tasks.add_task(dispatch, webhook.provider, webhook.url, payload)
 

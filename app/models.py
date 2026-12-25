@@ -196,6 +196,20 @@ class Ticket(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class TicketEvent(SQLModel, table=True):
+    """One changed ticket field; app/activity.py writes and words these."""
+
+    __tablename__ = "ticket_event"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    ticket_id: str = Field(foreign_key="ticket.id", index=True)
+    actor_id: str | None = Field(default=None, foreign_key="user.id")
+    field: str = Field(max_length=30)
+    old_value: str | None = Field(default=None, max_length=500)
+    new_value: str | None = Field(default=None, max_length=500)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class TicketComment(SQLModel, table=True):
     __tablename__ = "ticket_comment"
 
@@ -239,6 +253,7 @@ class Sprint(SQLModel, table=True):
     completed_points: int | None = None
     goal_achieved: bool | None = None
     review_notes: str | None = Field(default=None, max_length=4000)
+    started_at: datetime | None = None
     closed_at: datetime | None = None
 
 
@@ -252,6 +267,7 @@ class SprintTicketHistory(SQLModel, table=True):
     status_at_close: TicketStatus
     story_points_at_close: int | None = None
     was_completed: bool
+    added_after_start: bool = Field(default=False)
     recorded_at: datetime = Field(default_factory=utcnow)
 
 

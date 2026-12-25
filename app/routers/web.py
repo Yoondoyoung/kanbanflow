@@ -17,6 +17,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import case
 from sqlmodel import Session, select
 
+from app.activity import latest_updates
 from app.auth import (
     current_user,
     load_project_and_membership,
@@ -36,9 +37,11 @@ from app.models import (
     TicketType,
     User,
 )
+from app.routers.web_cards import card_context, risk_reasons
 from app.routers.web_common import COLUMNS, BlankAsNone, render
 from app.services import (
     create_project,
+    tickets_added_after_start,
 )
 
 router = APIRouter(tags=["web"])
@@ -99,6 +102,7 @@ def _dashboard_context(session: Session, user: User) -> dict:
         .order_by(Ticket.completed_at.desc())
         .limit(MY_REQUESTS_LIMIT)
     ).all()
+    my_requests = open_requests[:DASHBOARD_REQUESTS_LIMIT] + done_requests
     overdue_tickets = []
     in_progress_tickets = []
     next_tickets = []
@@ -117,7 +121,9 @@ def _dashboard_context(session: Session, user: User) -> dict:
         "in_progress_tickets": in_progress_tickets,
         "next_tickets": next_tickets,
         "recently_completed_tickets": recently_completed_tickets,
-        "my_requests": open_requests[:DASHBOARD_REQUESTS_LIMIT] + done_requests,
+        "my_requests": my_requests,
+        "request_updates": latest_updates(session, [row[0] for row in my_requests], user),
+        "request_risks": {row[0].id: risk_reasons(row[0], today) for row in my_requests},
         "requests_limit": DASHBOARD_REQUESTS_LIMIT,
         "requests_truncated": len(open_requests) > DASHBOARD_REQUESTS_LIMIT,
     }
@@ -172,6 +178,7 @@ def board(
     assignee_id: str | None = None,
     type_filter: str | None = _TYPE_FILTER_QUERY,
     priority: str | None = None,
+    risk: bool = False,
 ) -> Response:
     if user is None:
         return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -216,10 +223,13 @@ def board(
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Sprint not found")
 
     sprint_summary = None
+    at_risk_ids = None
     if sprint.status is SprintStatus.ACTIVE:
         summary_tickets = session.exec(select(Ticket).where(Ticket.sprint_id == sprint.id)).all()
         done = [ticket for ticket in summary_tickets if ticket.status is TicketStatus.DONE]
         total = len(summary_tickets)
+        added_ids = tickets_added_after_start(session, sprint)
+        at_risk_ids = [t.id for t in summary_tickets if risk_reasons(t, date.today())]
         sprint_summary = {
             "completed_count": len(done),
             "total_count": total,
@@ -227,14 +237,9 @@ def board(
             "completed_points": sum(ticket.story_points or 0 for ticket in done),
             "total_points": sum(ticket.story_points or 0 for ticket in summary_tickets),
             "rollover_count": sum(ticket.rollover_count > 0 for ticket in summary_tickets),
-            "at_risk_count": sum(
-                bool(ticket.blocked_reason)
-                or (ticket.due_date is not None and ticket.due_date < date.today())
-                or ticket.rollover_count >= 2
-                or (ticket.delayed_days or 0) >= 14
-                for ticket in summary_tickets
-                if ticket.status is not TicketStatus.DONE
-            ),
+            "at_risk_count": len(at_risk_ids),
+            "added_count": len(added_ids),
+            "added_points": sum(t.story_points or 0 for t in summary_tickets if t.id in added_ids),
         }
 
     filters = [Ticket.project_id == project.id, Ticket.sprint_id == sprint.id]
@@ -246,6 +251,8 @@ def board(
         filters.append(Ticket.type == type_filter)
     if priority:
         filters.append(Ticket.priority == priority)
+    if risk and at_risk_ids is not None:
+        filters.append(Ticket.id.in_(at_risk_ids))
 
     tickets_by_status = {}
     truncated_columns = set()
@@ -294,7 +301,8 @@ def board(
             "ticket_types": TicketType,
             "priorities": Priority,
             "members": members,
-            "assignee_names": {member.id: member.name or member.email for member in members},
+            **card_context(session, [t for column in tickets_by_status.values() for t in column]),
+            "risk": risk,
             "destination_sprints": session.exec(
                 select(Sprint)
                 .where(
@@ -303,7 +311,6 @@ def board(
                 )
                 .order_by(Sprint.start_date)
             ).all(),
-            "today": date.today(),
         },
         session=session,
     )
