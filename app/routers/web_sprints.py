@@ -330,6 +330,7 @@ def sprint_history_detail(
             "selected_sprint_id": sprint.id,
             "history": rows,
             "rollover_count": sum(not entry.was_completed for entry, _ in rows),
+            "added_count": sum(entry.added_after_start for entry, _ in rows),
             "repeat_rollovers": _repeat_rollovers(sprint, times),
             "times_rolled_over": times,
             "report": get_report(session, sprint),

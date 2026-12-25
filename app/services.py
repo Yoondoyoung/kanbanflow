@@ -7,7 +7,7 @@ from datetime import date
 from urllib.parse import urlparse
 
 from fastapi import BackgroundTasks
-from sqlalchemy import delete, text, update
+from sqlalchemy import delete, func, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session, select
 
@@ -601,6 +601,7 @@ def start_sprint(session: Session, sprint: Sprint) -> Sprint:
         for points in session.exec(select(Ticket.story_points).where(Ticket.sprint_id == sprint.id))
     )
     sprint.status = SprintStatus.ACTIVE
+    sprint.started_at = utcnow()
     session.add(sprint)
     try:
         session.commit()
@@ -609,6 +610,31 @@ def start_sprint(session: Session, sprint: Sprint) -> Sprint:
         raise Conflict(_ACTIVE_SPRINT_EXISTS) from None
     session.refresh(sprint)
     return sprint
+
+
+def tickets_added_after_start(session: Session, sprint: Sprint) -> set[str]:
+    """Ids of the sprint's current tickets that joined it once it was under way."""
+    if sprint.started_at is None:
+        return set()
+    # The log has no entry for a ticket created straight into the sprint.
+    joined_at = func.coalesce(
+        select(func.max(TicketEvent.created_at))
+        .where(
+            TicketEvent.ticket_id == Ticket.id,
+            TicketEvent.field == "sprint_id",
+            TicketEvent.new_value == sprint.id,
+        )
+        .correlate(Ticket)
+        .scalar_subquery(),
+        Ticket.created_at,
+    )
+    return set(
+        session.exec(
+            select(Ticket.id)
+            .join(Sprint, Sprint.id == Ticket.sprint_id)
+            .where(Ticket.sprint_id == sprint.id, joined_at > Sprint.started_at)
+        ).all()
+    )
 
 
 def close_sprint(
@@ -645,6 +671,7 @@ def close_sprint(
             raise Conflict("Sprint must be active")
 
         tickets = session.exec(select(Ticket).where(Ticket.sprint_id == sprint.id)).all()
+        added = tickets_added_after_start(session, sprint)
         completed_points = 0
         for ticket in tickets:
             session.add(
@@ -654,6 +681,7 @@ def close_sprint(
                     status_at_close=ticket.status,
                     story_points_at_close=ticket.story_points,
                     was_completed=ticket.status is TicketStatus.DONE,
+                    added_after_start=ticket.id in added,
                 )
             )
             if ticket.status is TicketStatus.DONE:

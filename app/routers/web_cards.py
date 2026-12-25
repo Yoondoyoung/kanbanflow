@@ -11,11 +11,13 @@ from app.models import (
     GitHubCIState,
     GitHubReviewState,
     ProjectGitHubRepository,
+    Sprint,
     Ticket,
     TicketGitLink,
     TicketStatus,
     User,
 )
+from app.services import tickets_added_after_start
 
 OVERDUE = "Overdue"
 STALE_ROLLOVERS = 2
@@ -69,6 +71,12 @@ def _review_signals(session: Session, ticket_ids: list[str]) -> dict[str, list[d
     return signals
 
 
+def _added_after_start(session: Session, tickets: list[Ticket]) -> set[str]:
+    sprint_ids = {ticket.sprint_id for ticket in tickets if ticket.sprint_id}
+    sprints = session.exec(select(Sprint).where(Sprint.id.in_(sprint_ids))).all()
+    return set().union(*(tickets_added_after_start(session, sprint) for sprint in sprints))
+
+
 def card_context(session: Session, tickets: list[Ticket]) -> dict:
     """Everything partials/ticket_card.html needs besides the ticket and its project."""
     today = date.today()
@@ -78,6 +86,7 @@ def card_context(session: Session, tickets: list[Ticket]) -> dict:
     assignees = (
         session.exec(select(User).where(User.id.in_(assignee_ids))).all() if assignee_ids else []
     )
+    added = _added_after_start(session, tickets)
     return {
         "today": today,
         "assignee_names": {user.id: user.name or user.email for user in assignees},
@@ -89,6 +98,7 @@ def card_context(session: Session, tickets: list[Ticket]) -> dict:
                 if reason != OVERDUE
             ]
             + reviews.get(ticket.id, [])
+            + ([{"text": "Added after start", "risk": False}] if ticket.id in added else [])
             for ticket in tickets
         },
     }

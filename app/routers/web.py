@@ -40,6 +40,7 @@ from app.routers.web_cards import card_context, risk_reasons
 from app.routers.web_common import COLUMNS, BlankAsNone, render
 from app.services import (
     create_project,
+    tickets_added_after_start,
 )
 
 router = APIRouter(tags=["web"])
@@ -223,6 +224,7 @@ def board(
         summary_tickets = session.exec(select(Ticket).where(Ticket.sprint_id == sprint.id)).all()
         done = [ticket for ticket in summary_tickets if ticket.status is TicketStatus.DONE]
         total = len(summary_tickets)
+        added_ids = tickets_added_after_start(session, sprint)
         at_risk_ids = [t.id for t in summary_tickets if risk_reasons(t, date.today())]
         sprint_summary = {
             "completed_count": len(done),
@@ -232,6 +234,8 @@ def board(
             "total_points": sum(ticket.story_points or 0 for ticket in summary_tickets),
             "rollover_count": sum(ticket.rollover_count > 0 for ticket in summary_tickets),
             "at_risk_count": len(at_risk_ids),
+            "added_count": len(added_ids),
+            "added_points": sum(t.story_points or 0 for t in summary_tickets if t.id in added_ids),
         }
 
     filters = [Ticket.project_id == project.id, Ticket.sprint_id == sprint.id]

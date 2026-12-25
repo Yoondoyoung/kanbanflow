@@ -38,6 +38,9 @@ def board(client, engine, make_user, make_project, login_as):
             end_date=today + timedelta(7),
         )
         start_sprint(session, sprint)
+        sprint.started_at = None  # keep the added-after-start signal out of these tests
+        session.add(sprint)
+        session.commit()
         sprint_id = sprint.id
     login_as(owner.email)
 

@@ -253,6 +253,7 @@ class Sprint(SQLModel, table=True):
     completed_points: int | None = None
     goal_achieved: bool | None = None
     review_notes: str | None = Field(default=None, max_length=4000)
+    started_at: datetime | None = None
     closed_at: datetime | None = None
 
 
@@ -266,6 +267,7 @@ class SprintTicketHistory(SQLModel, table=True):
     status_at_close: TicketStatus
     story_points_at_close: int | None = None
     was_completed: bool
+    added_after_start: bool = Field(default=False)
     recorded_at: datetime = Field(default_factory=utcnow)
 
 
