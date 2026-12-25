@@ -85,6 +85,8 @@ html { accent-color: var(--accent); caret-color: var(--text); scrollbar-color: v
 .my-work > .app-page-title { margin-bottom: var(--space-4); }
 .app-dashboard > .app-page-header { margin-top: var(--space-4); }
 .my-work-grid { display: grid; gap: var(--space-5); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.request-update { color: var(--muted); flex-basis: 100%; font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+.my-work-group .app-row > .ticket-signal { color: var(--danger); margin-left: 0; }
 #my-work-requests { grid-column: 1 / -1; }
 .my-work-group h2 { border-bottom: 2px solid var(--text); font-size: 14px; font-weight: 800; letter-spacing: .03em; margin: 0; padding-bottom: var(--space-2); text-transform: uppercase; }
 .my-work-group .app-row { align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; }

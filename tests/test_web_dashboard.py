@@ -442,3 +442,40 @@ def test_slug_collision_from_the_form_is_a_readable_error_not_a_crash(client, ma
     # list and the create form both re-render alongside the message.
     assert "<form" in response.text
     assert len(client.get("/api/v1/projects").json()) == 1
+
+
+def test_my_requests_show_the_latest_thing_someone_else_did(
+    client, engine, make_user, make_project, add_member, login_as
+):
+    from app.comments import add_comment
+    from app.services import create_ticket, set_status, update_ticket
+
+    lead = make_user(email="ada@example.com", name="Ada")
+    bob = make_user(email="bob@example.com", name="Bob")
+    project = make_project(lead)
+    add_member(project, bob)
+    with Session(engine) as session:
+        moved = create_ticket(session, project, lead, title="Moved")
+        set_status(session, moved, TicketStatus.IN_PROGRESS, actor=bob)
+        update_ticket(session, moved, project, actor=bob, description="internal detail")
+        update_ticket(session, moved, project, actor=lead, blocked_reason="My own note")
+        asked = create_ticket(session, project, lead, title="Asked")
+        set_status(session, asked, TicketStatus.SELECTED, actor=bob)
+        add_comment(session, project, asked, bob, "Which <b>report</b>?", [])
+        add_comment(session, project, asked, lead, "The monthly one", [])
+        create_ticket(session, project, lead, title="Untouched")
+    login_as(lead.email)
+
+    rows = {
+        title: row
+        for row in re.findall(
+            r'<li class="app-row">.*?</li>', _my_requests(client.get("/dashboard").text), re.DOTALL
+        )
+        for title in ("Moved", "Asked", "Untouched")
+        if f"</span> {title}</a>" in row
+    }
+
+    assert "Bob · Moved from Not planned to In progress" in rows["Moved"]
+    assert "Bob · Commented: Which &lt;b&gt;report&lt;/b&gt;?" in rows["Asked"]
+    assert "request-update" not in rows["Untouched"]
+    assert "Blocked: My own note" in rows["Moved"]

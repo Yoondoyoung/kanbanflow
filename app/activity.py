@@ -3,10 +3,13 @@
 from sqlmodel import Session, select
 
 from app.labels import STATUS_LABELS, TYPE_LABELS
-from app.models import Sprint, Ticket, TicketEvent, User
+from app.models import Sprint, Ticket, TicketComment, TicketEvent, User
 
 VALUE_MAX_LENGTH = 500
 TIMELINE_LIMIT = 100
+COMMENT_EXCERPT_LENGTH = 140
+# What a requester follows; edits to the wording of a ticket are not progress.
+_PROGRESS_FIELDS = ("status", "sprint_id", "assignee_id", "blocked_reason", "due_date")
 
 # Long text is logged as edited, without copying it.
 _UNQUOTED = {
@@ -123,3 +126,49 @@ def timeline(session: Session, ticket: Ticket) -> list[dict]:
             "at": ticket.created_at,
         }
     ]
+
+
+def latest_updates(session: Session, tickets: list[Ticket], viewer: User) -> dict[str, dict]:
+    """The newest progress or comment on each ticket by anyone but the viewer."""
+    ticket_ids = [ticket.id for ticket in tickets]
+    if not ticket_ids:
+        return {}
+    # ponytail: reads every such row for a dashboard's worth of tickets (at most 25); use a
+    # window function if tickets grow thousands of events.
+    events = session.exec(
+        select(TicketEvent)
+        .where(
+            TicketEvent.ticket_id.in_(ticket_ids),
+            TicketEvent.field.in_(_PROGRESS_FIELDS),
+            TicketEvent.actor_id.is_distinct_from(viewer.id),
+        )
+        .order_by(TicketEvent.created_at)
+    ).all()
+    newest = {event.ticket_id: event for event in events}
+    names = names_for(session, list(newest.values()))
+    updates = {
+        ticket_id: {
+            "actor": actor_name(event, names),
+            "text": describe(event, names),
+            "at": event.created_at,
+        }
+        for ticket_id, event in newest.items()
+    }
+    comments = session.exec(
+        select(TicketComment, User.name)
+        .join(User, User.id == TicketComment.author_id)
+        .where(TicketComment.ticket_id.in_(ticket_ids), TicketComment.author_id != viewer.id)
+        .order_by(TicketComment.created_at)
+    ).all()
+    for comment, author in comments:
+        known = updates.get(comment.ticket_id)
+        if known is None or known["at"] <= comment.created_at:
+            body = " ".join(comment.body.split())
+            if len(body) > COMMENT_EXCERPT_LENGTH:
+                body = body[:COMMENT_EXCERPT_LENGTH].rstrip() + "…"
+            updates[comment.ticket_id] = {
+                "actor": author,
+                "text": f"Commented: {body}",
+                "at": comment.created_at,
+            }
+    return updates

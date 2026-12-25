@@ -27,6 +27,11 @@
               <time datetime="{{ ticket.due_date.isoformat() }}" class="ticket-due-date{% if ticket.status.value != 'DONE' and ticket.due_date < today %} is-overdue{% endif %}">Due {{ ticket.due_date.strftime('%b %-d') }}</time>
               {% endif %}
             </span>
+            {% if group_id == 'requests' %}
+            {% for reason in request_risks[ticket.id] if reason != 'Overdue' %}<span class="ticket-signal is-risk">{{ reason }}</span>{% endfor %}
+            {% set update = request_updates.get(ticket.id) %}
+            {% if update %}<p class="request-update">{{ update.actor }} · {{ update.text }} · <time datetime="{{ update.at.isoformat() }}Z" data-local-time>{{ update.at.strftime('%b %-d, %Y') }}</time></p>{% endif %}
+            {% endif %}
             <span class="ticket-stage{% if stage == 3 %} is-done{% endif %}" aria-hidden="true">{% for step in range(4) %}<span{% if step < stage %} class="is-passed"{% elif step == stage and stage > 0 %} class="is-current"{% endif %}></span>{% endfor %}</span>
           </li>
           {% endfor %}

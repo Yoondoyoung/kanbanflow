@@ -17,6 +17,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import case
 from sqlmodel import Session, select
 
+from app.activity import latest_updates
 from app.auth import (
     current_user,
     load_project_and_membership,
@@ -101,6 +102,7 @@ def _dashboard_context(session: Session, user: User) -> dict:
         .order_by(Ticket.completed_at.desc())
         .limit(MY_REQUESTS_LIMIT)
     ).all()
+    my_requests = open_requests[:DASHBOARD_REQUESTS_LIMIT] + done_requests
     overdue_tickets = []
     in_progress_tickets = []
     next_tickets = []
@@ -119,7 +121,9 @@ def _dashboard_context(session: Session, user: User) -> dict:
         "in_progress_tickets": in_progress_tickets,
         "next_tickets": next_tickets,
         "recently_completed_tickets": recently_completed_tickets,
-        "my_requests": open_requests[:DASHBOARD_REQUESTS_LIMIT] + done_requests,
+        "my_requests": my_requests,
+        "request_updates": latest_updates(session, [row[0] for row in my_requests], user),
+        "request_risks": {row[0].id: risk_reasons(row[0], today) for row in my_requests},
         "requests_limit": DASHBOARD_REQUESTS_LIMIT,
         "requests_truncated": len(open_requests) > DASHBOARD_REQUESTS_LIMIT,
     }
