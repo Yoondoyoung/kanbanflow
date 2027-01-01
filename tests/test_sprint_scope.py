@@ -72,7 +72,7 @@ def test_board_shows_added_work(client, scope, login_as):
 
     page = client.get(f"/projects/{project.slug}").text
 
-    assert "<dt>Added after start</dt><dd>2 · 13 pts</dd>" in page
+    assert '<span title="13 pts"><b>2</b> added after start</span>' in page
     late_card = page.split(f'<article id="ticket-{waiting.id}"')[1].split("</article>")[0]
     planned_card = page.split(f'<article id="ticket-{planned.id}"')[1].split("</article>")[0]
     assert "Added after start" in late_card

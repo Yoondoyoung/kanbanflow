@@ -126,11 +126,14 @@ def test_settings_link_has_current_location_state(client, make_user, make_projec
 
 
 def test_backlog_has_one_primary_owner_action_without_a_planning_sprint(
-    client, make_user, make_project, login_as
+    client, session, make_user, make_project, login_as
 ):
     """Making both top-level backlog actions primary must make this fail."""
+    from app.services import create_ticket
+
     owner = make_user(email="ada@example.com")
     project = make_project(owner)
+    create_ticket(session, project, owner, title="Past the getting-started guide")
     login_as(owner.email)
 
     page = client.get(f"/projects/{project.slug}/backlog")
@@ -199,7 +202,7 @@ def test_project_board_shares_chrome_without_leaking_board_effects(client):
     project_board = css.split(".project-board {", 1)[1].split("}", 1)[0]
     mobile_css = css.split("@media (max-width: 767px)", 1)[1]
 
-    assert "padding: var(--space-6);" in project_board
+    assert "padding: var(--space-3) var(--space-6) var(--space-6);" in project_board
     assert ".project-board { padding: var(--space-4); }" in mobile_css
     assert "radial-gradient" not in css
     assert "rotate(" not in css

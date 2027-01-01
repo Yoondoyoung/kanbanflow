@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} · Kanban Flow{% endblock %}
+{% block content %}
+<div class="error-page">
+  <h1>{{ heading }}</h1>
+  <p>{{ explanation }}</p>
+  <div class="error-page-actions">
+    <a class="app-primary-button" href="{{ '/dashboard' if user else '/login' }}">{{ 'Go to my projects' if user else 'Go to sign in' }}</a>
+    <button class="app-secondary-button" type="button" onclick="history.back()">Go back</button>
+  </div>
+</div>
+{% endblock %}

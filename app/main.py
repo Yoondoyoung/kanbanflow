@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -19,7 +20,7 @@ from app.config import settings
 from app.db import get_session
 from app.gmail import gmail_is_configured
 from app.gmail_sync import poll_forever
-from app.labels import STATUS_LABELS, TYPE_LABELS
+from app.labels import LANES, STATUS_LABELS, TYPE_LABELS
 from app.mcp_server import MCPHTTPApp, http_session_manager
 from app.rendering import render_markdown
 from app.routers import (
@@ -37,6 +38,7 @@ from app.routers import (
     web_sprints,
     web_tickets,
 )
+from app.routers.web_errors import error_page, wants_page
 from app.security import enforce_auth_rate_limit
 
 
@@ -89,7 +91,19 @@ async def send_signed_out_visitors_to_login(request: Request, exc: StarletteHTTP
             )
         if "text/html" in request.headers.get("accept", ""):
             return RedirectResponse("/login", status_code=303)
+    if wants_page(request):
+        return await run_in_threadpool(error_page, request, exc.status_code, exc.detail)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(Exception)
+async def explain_unexpected_errors(request: Request, _exc: Exception) -> Response:
+    """Starlette still logs the traceback; this only replaces its bare text response."""
+    if wants_page(request):
+        response = await run_in_threadpool(error_page, request, 500)
+    else:
+        response = JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+    return _set_security_headers(response)
 
 
 UNSAFE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
@@ -152,6 +166,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["markdown"] = render_markdown
 templates.env.globals["type_labels"] = TYPE_LABELS
 templates.env.globals["status_labels"] = STATUS_LABELS
+templates.env.globals["lanes"] = LANES
 # Content hash per file, so a deploy changes the URL and browsers drop their cached copy.
 templates.env.globals["asset_version"] = {
     name: hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:10]

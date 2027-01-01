@@ -227,16 +227,13 @@ def board(
     if sprint.status is SprintStatus.ACTIVE:
         summary_tickets = session.exec(select(Ticket).where(Ticket.sprint_id == sprint.id)).all()
         done = [ticket for ticket in summary_tickets if ticket.status is TicketStatus.DONE]
-        total = len(summary_tickets)
         added_ids = tickets_added_after_start(session, sprint)
         at_risk_ids = [t.id for t in summary_tickets if risk_reasons(t, date.today())]
         sprint_summary = {
             "completed_count": len(done),
-            "total_count": total,
-            "completion_percent": round(len(done) * 100 / total) if total else 0,
+            "total_count": len(summary_tickets),
             "completed_points": sum(ticket.story_points or 0 for ticket in done),
             "total_points": sum(ticket.story_points or 0 for ticket in summary_tickets),
-            "rollover_count": sum(ticket.rollover_count > 0 for ticket in summary_tickets),
             "at_risk_count": len(at_risk_ids),
             "added_count": len(added_ids),
             "added_points": sum(t.story_points or 0 for t in summary_tickets if t.id in added_ids),
@@ -266,13 +263,16 @@ def board(
         if len(tickets) > BOARD_TICKETS_PER_COLUMN:
             truncated_columns.add(column.value)
         tickets_by_status[column.value] = tickets[:BOARD_TICKETS_PER_COLUMN]
-    # Tickets this user filed, under the same board filters, open ones first.
-    my_requests = session.exec(
-        select(Ticket)
-        .where(*filters, Ticket.creator_id == user.id)
-        .order_by((Ticket.status == TicketStatus.DONE), Ticket.ticket_number.desc())
-        .limit(MY_REQUESTS_LIMIT)
-    ).all()
+    filters_active = bool(mine or risk or assignee_id or type_filter or priority)
+    # Phones show one column: work in progress, or else the first column with something in it.
+    shown_lane = next(
+        (
+            column.value
+            for column in (TicketStatus.IN_PROGRESS, *COLUMNS)
+            if tickets_by_status[column.value]
+        ),
+        COLUMNS[0].value,
+    )
     members = session.exec(
         select(User)
         .join(ProjectMember, ProjectMember.user_id == User.id)
@@ -292,7 +292,8 @@ def board(
             "selected_sprint_id": sprint.id,
             "columns": COLUMNS,
             "tickets_by_status": tickets_by_status,
-            "my_requests": my_requests,
+            "filters_active": filters_active,
+            "shown_lane": shown_lane,
             "truncated_columns": truncated_columns,
             "mine": mine,
             "assignee_id": assignee_id,

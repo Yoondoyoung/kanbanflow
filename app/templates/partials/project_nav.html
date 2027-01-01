@@ -5,5 +5,16 @@
     <a class="project-tab{% if active_tab == 'list' %} is-active{% endif %}" href="/projects/{{ project.slug }}/list"{% if active_tab == 'list' %} aria-current="page"{% endif %}>List</a>
     <a class="project-tab{% if active_tab == 'history' %} is-active{% endif %}" href="/projects/{{ project.slug }}/sprints"{% if active_tab == 'history' %} aria-current="page"{% endif %}>History</a>
   </nav>
+  {% if active_tab == 'board' and (sprint_summary or filters_active) %}
+  <div class="board-facts"{% if sprint_summary %} data-testid="sprint-summary"{% endif %}>
+    {% if sprint_summary %}
+      <span><b>{{ sprint_summary.completed_count }} of {{ sprint_summary.total_count }}</b> done</span>
+      {% if sprint_summary.total_points %}<span class="board-facts-points"><b>{{ sprint_summary.completed_points }} of {{ sprint_summary.total_points }}</b> pts</span>{% endif %}
+      {% if sprint_summary.added_count %}<span title="{{ sprint_summary.added_points }} pts"><b>{{ sprint_summary.added_count }}</b> added after start</span>{% endif %}
+      {% if sprint_summary.at_risk_count and not risk %}<a href="?risk=1">{{ sprint_summary.at_risk_count }} at risk</a>{% endif %}
+    {% endif %}
+    {% if filters_active %}<a class="board-filter-summary" href="/projects/{{ project.slug }}">Clear filters</a>{% endif %}
+  </div>
+  {% endif %}
   <a class="project-settings-link{% if active_tab == 'settings' %} is-active{% endif %}" href="/projects/{{ project.slug }}/settings"{% if active_tab == 'settings' %} aria-current="page"{% endif %}>Settings</a>
 </div>

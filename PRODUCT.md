@@ -26,7 +26,7 @@ Small engineering team, one active sprint at a time. Web workspace: dashboard (M
 
 - FastAPI + Jinja server-rendered templates, one stylesheet (`app/static/app.css`), minimal JS.
 - Only project OWNERs run sprint lifecycle actions; members work tickets.
-- Mobile: sidebar becomes a drawer; board columns scroll horizontally.
+- Mobile: sidebar becomes a drawer; the board shows one column at a time.
 - Korean-specific typography is not required.
 
 ## Brand Commitments

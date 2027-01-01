@@ -22,5 +22,5 @@
 - Cards are labels: stamp row (`KEY-12` in 800 weight, type in small caps), dashed tear line,
   15px title, one muted meta line separated by `·`, then a four-segment stage bar.
 - Defaults stay quiet: Medium/Low priority are not printed; High/Urgent are.
-- "My requests" lists the viewer's own sprint tickets with a labeled four-step tracker,
-  under the same filters as the board.
+- Requests live on the dashboard; the board is only lanes, which fill the window and scroll by
+  themselves. Every card can be moved from its `⋯` menu as well as by dragging.

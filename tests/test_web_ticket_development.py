@@ -290,8 +290,7 @@ def test_copy_controls_use_the_existing_delegated_document_handler(
     assert len(copy_controls) == 2
     assert 'data-copy-text="PAY-104"' in response.text
     assert 'data-copy-text="git checkout -b feature/pay-104-fix-timeout"' in response.text
-    assert javascript.count('document.addEventListener("click"') == 1
-    assert 'event.target.closest("[data-copy-text]")' in javascript
+    assert javascript.count('event.target.closest("[data-copy-text]")') == 1
     assert 'status.textContent = "Copied"' in javascript
     assert 'status.textContent = "Copy failed"' in javascript
     assert 'querySelectorAll("[data-copy-text]")' not in javascript

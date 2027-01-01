@@ -135,9 +135,7 @@ def connected_repo(session, make_user, make_project):
     )
     session.add(installation)
     session.flush()
-    session.add(
-        ProjectGitHubConnection(project_id=project.id, installation_id=installation.id)
-    )
+    session.add(ProjectGitHubConnection(project_id=project.id, installation_id=installation.id))
     connection = ProjectGitHubRepository(
         project_id=project.id,
         installation_id=installation.id,
@@ -876,14 +874,17 @@ def test_delivery_unique_conflict_is_treated_as_duplicate(session):
     )
 
     assert claim_github_delivery(session, loser) is False
-    assert len(
-        session.exec(
-            select(IntegrationDelivery).where(
-                IntegrationDelivery.provider == "GITHUB",
-                IntegrationDelivery.delivery_id == "race-delivery",
-            )
-        ).all()
-    ) == 1
+    assert (
+        len(
+            session.exec(
+                select(IntegrationDelivery).where(
+                    IntegrationDelivery.provider == "GITHUB",
+                    IntegrationDelivery.delivery_id == "race-delivery",
+                )
+            ).all()
+        )
+        == 1
+    )
 
 
 def test_delivery_unrelated_integrity_error_is_not_treated_as_duplicate(session):
@@ -933,9 +934,7 @@ def test_delivery_identity_is_provider_scoped(session):
     ) == {"GITHUB", "SLACK"}
 
 
-def test_unexpected_processing_error_rolls_back_delivery(
-    session, connected_repo, monkeypatch
-):
+def test_unexpected_processing_error_rolls_back_delivery(session, connected_repo, monkeypatch):
     import app.github_sync as github_sync
 
     def explode(_session, _connection, _commit):
@@ -962,11 +961,14 @@ def test_unexpected_processing_error_rolls_back_delivery(
             FakeGitHub(),
         )
 
-    assert session.exec(
-        select(IntegrationDelivery).where(
-            IntegrationDelivery.delivery_id == "retryable-delivery"
-        )
-    ).first() is None
+    assert (
+        session.exec(
+            select(IntegrationDelivery).where(
+                IntegrationDelivery.delivery_id == "retryable-delivery"
+            )
+        ).first()
+        is None
+    )
     assert session.exec(select(GitHubArtifact)).all() == []
 
 
@@ -1110,9 +1112,7 @@ def test_merge_waits_for_the_tickets_other_open_pull_requests(
     assert first.status is TicketStatus.DONE
 
 
-def test_merge_ignores_a_pull_request_closed_without_merge(
-    signed_webhook, connected_repo, session
-):
+def test_merge_ignores_a_pull_request_closed_without_merge(signed_webhook, connected_repo, session):
     project = connected_repo.project
     other = _other_pull(project)
     _send_pull(signed_webhook, project, "opened", **other)

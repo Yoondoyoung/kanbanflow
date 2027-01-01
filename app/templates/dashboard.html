@@ -21,7 +21,7 @@
           <li class="app-row">
             <a class="app-row-link" href="/projects/{{ project.slug }}/tickets/{{ ticket.ticket_number }}"><span class="ticket-number">{{ project.key }}-{{ ticket.ticket_number }}</span> {{ ticket.title }}</a>
             <span class="my-work-ticket-meta">
-              <span>{{ status_labels[ticket.status.value] }}</span>
+              <span>{{ 'In the backlog' if stage == 0 and not ticket.sprint_id else status_labels[ticket.status.value] }}</span>
               {% if ticket.priority.value in ('HIGH', 'URGENT') %}<span class="ticket-priority">{{ ticket.priority.value|capitalize }}</span>{% endif %}
               {% if ticket.due_date %}
               <time datetime="{{ ticket.due_date.isoformat() }}" class="ticket-due-date{% if ticket.status.value != 'DONE' and ticket.due_date < today %} is-overdue{% endif %}">Due {{ ticket.due_date.strftime('%b %-d') }}</time>

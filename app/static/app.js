@@ -16,7 +16,7 @@
     const menu = menuFor(input);
     if (!menu) return;
     menu.hidden = true;
-    input.setAttribute("aria-expanded", "false");
+    input.dataset.mentionsOpen = "false";
   }
 
   function syncSelected(input) {
@@ -40,7 +40,7 @@
       if (!option.hidden) visible += 1;
     });
     menu.hidden = visible === 0;
-    input.setAttribute("aria-expanded", String(visible > 0));
+    input.dataset.mentionsOpen = String(visible > 0);
   }
 
   function selectMention(input, option) {
@@ -179,7 +179,7 @@
 
   document.addEventListener("keydown", (event) => {
     const input = event.target;
-    if (!input.matches(inputSelector) || input.getAttribute("aria-expanded") !== "true") return;
+    if (!input.matches(inputSelector) || input.dataset.mentionsOpen !== "true") return;
     const options = visibleOptions(input);
     let index = options.findIndex((option) => option.getAttribute("aria-selected") === "true");
     if (event.key === "Escape") return closeMenu(input);
@@ -298,11 +298,16 @@
     event.preventDefault();
     lane.classList.remove("is-drag-over");
 
+    moveCard(card, lane.dataset.dropStatus);
+  });
+
+  // Saves the move, then reloads so counts and every other card are current too.
+  async function moveCard(card, status) {
     const source = card.closest("[data-drop-status]");
-    if (source === lane) return;
-    const board = lane.closest(".project-board");
+    if (source.dataset.dropStatus === status) return;
+    const board = card.closest(".project-board");
     const body = new FormData();
-    body.append("status", lane.dataset.dropStatus);
+    body.append("status", status);
     body.append("_csrf", board.dataset.boardCsrf);
 
     card.setAttribute("aria-busy", "true");
@@ -314,11 +319,130 @@
         headers: { "HX-Request": "true" },
       });
       if (!response.ok) throw new Error();
+      const lane = menu.querySelector(`[data-move-to="${status}"]`).textContent.trim();
+      const ticket = card.querySelector(".ticket-number").textContent;
+      remember("board-moved", { card: card.id, message: `${ticket} moved to ${lane}.` });
       window.location.reload();
     } catch {
       setDragStatus(board, "Could not move ticket. Try again.");
     } finally {
       card.removeAttribute("aria-busy");
     }
+  }
+
+  // Storage can be unavailable; the board then only forgets where you were.
+  function remember(key, value) {
+    try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* not remembered */ }
+  }
+  function recall(key) {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.removeItem(key);
+      return value;
+    } catch { return null; }
+  }
+
+  const menu = document.getElementById("card-menu");
+  if (!menu) return;
+  const lanes = () => document.querySelectorAll(".board-lane");
+  const items = [...menu.querySelectorAll("button")];
+  let menuButton = null;
+  let pressedOpenMenu = false;
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-card-menu]");
+    if (!button) return;
+    if (pressedOpenMenu) { pressedOpenMenu = false; return; }
+    const status = button.closest("[data-drop-status]").dataset.dropStatus;
+    items.forEach((item) => {
+      if (item.dataset.moveTo) item.setAttribute("aria-checked", String(item.dataset.moveTo === status));
+    });
+    menuButton = button;
+    button.setAttribute("aria-expanded", "true");
+    menu.showPopover();
+    const anchor = button.getBoundingClientRect();
+    const below = anchor.bottom + 4;
+    const fits = below + menu.offsetHeight + 8 <= window.innerHeight;
+    menu.style.top = `${Math.max(8, fits ? below : anchor.top - menu.offsetHeight - 4)}px`;
+    menu.style.left = `${Math.max(8, Math.min(anchor.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8))}px`;
+    items[0].focus({ preventScroll: true });
+  });
+
+  // Pressing the open menu's own button already dismisses it; the click must not reopen it.
+  document.addEventListener("pointerdown", (event) => {
+    pressedOpenMenu = menuButton !== null && event.target.closest("[data-card-menu]") === menuButton;
+  }, true);
+
+  // The browser closes a popover on Escape and outside clicks, and puts focus back.
+  menu.addEventListener("beforetoggle", (event) => {
+    if (event.newState !== "closed") return;
+    menuButton?.setAttribute("aria-expanded", "false");
+    menuButton = null;
+  });
+
+  menu.addEventListener("click", (event) => {
+    const item = event.target.closest("button");
+    if (!item) return;
+    const card = menuButton.closest(".ticket-card");
+    menu.hidePopover();
+    if (item.dataset.moveTo) moveCard(card, item.dataset.moveTo);
+    else card.querySelector(".ticket-card-open").click();
+  });
+
+  menu.addEventListener("keydown", (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      items[(items.indexOf(document.activeElement) + step + items.length) % items.length].focus();
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      items.at(event.key === "Home" ? 0 : -1).focus();
+    } else if (event.key === "Tab") {
+      menu.hidePopover();
+    }
+  });
+
+  document.querySelectorAll(".board-lane, .board-scroll").forEach((area) =>
+    area.addEventListener("scroll", () => menuButton && menu.hidePopover(), { passive: true }));
+
+  // Each lane scrolls by itself, which a reload would reset.
+  window.addEventListener("pagehide", () =>
+    remember("board-scroll", { url: window.location.href, lanes: [...lanes()].map((lane) => lane.scrollTop) }));
+  const scrolled = recall("board-scroll");
+  const reloaded = performance.getEntriesByType("navigation")[0]?.type === "reload";
+  if (reloaded && scrolled?.url === window.location.href) {
+    lanes().forEach((lane, index) => { lane.scrollTop = scrolled.lanes[index]; });
+  }
+  const moved = recall("board-moved");
+  if (moved) {
+    setDragStatus(document.querySelector(".project-board"), moved.message);
+    const button = document.getElementById(moved.card)?.querySelector("[data-card-menu]");
+    if (button?.offsetParent) button.focus();
+  }
+
+  // Alpine owns which lane a phone shows; keep the choice across reloads.
+  const laneKey = `board-lane:${window.location.pathname}`;
+  document.querySelectorAll("[data-show-lane]").forEach((button) =>
+    button.addEventListener("click", () => remember(laneKey, button.dataset.showLane)));
+  document.addEventListener("alpine:initialized", () => {
+    const lane = reloaded && recall(laneKey);
+    if (lane) document.querySelector(`[data-show-lane="${lane}"]`)?.click();
+  });
+})();
+
+// The header's Filter and Sprint actions panels close like menus do.
+(() => {
+  const panels = () => document.querySelectorAll(".project-actions details[open]");
+
+  document.addEventListener("click", (event) => {
+    panels().forEach((panel) => { if (!panel.contains(event.target)) panel.open = false; });
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    panels().forEach((panel) => {
+      if (panel.contains(document.activeElement)) panel.querySelector("summary").focus();
+      panel.open = false;
+    });
   });
 })();

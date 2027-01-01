@@ -172,8 +172,8 @@ This world replaced an earlier hand-drawn sketch/paper theme. Handwritten faces,
 - One signal orange for "here now" and the primary action; green only for done.
 - System sans throughout, bold tabular reference stamps (`DEV-3`).
 - Flat: depth comes from rules and borders, not shadows.
-- Four-segment stage bars on cards and labeled four-step trackers in "My requests".
-- Plain-language labels everywhere: Not planned, Ready, In progress, Done.
+- Four-segment stage bars on cards and a labeled four-step tracker in ticket detail.
+- Plain-language labels everywhere: To do, Ready, In progress, Done.
 
 ## Colors
 
@@ -216,7 +216,7 @@ A near-monochrome label palette with one warm signal and one delivered green.
 **Character:** One utilitarian sans, like label printer output. Weight and tabular numerals do the work that a display face would do elsewhere.
 
 ### Hierarchy
-- **Headline** (700, 28px, 1.2, -0.025em, balanced wrap): page and project titles.
+- **Headline** (700, 28px, 1.2, -0.025em, balanced wrap): page titles and error pages. Project titles use 22px so the header stays on one line.
 - **Title field** (700, 22px, 1.3): the editable ticket title in the detail view, borderless until hover/focus.
 - **Section** (700, 18px): dialog headings, panel headings (backlog, history, settings), the ticket reference in the detail header (800 there).
 - **Title** (700, 15px): sprint name, "My requests", Development and Comments headings.
@@ -235,11 +235,11 @@ A near-monochrome label palette with one warm signal and one delivered green.
 
 ## Layout
 
-A fixed 240px carbon sidebar on the left, the workspace on the right. The board page runs to 1440px max with 24px padding; content pages (dashboard, settings) cap at 768px; auth pages center a 400px card 64px from the top. The ticket detail opens as a dialog up to 1120px wide, split 3:2 between the form and a comments column divided by a 1px rule.
+A fixed 240px carbon sidebar on the left, the workspace on the right. Project pages share a one-line header (name, sprint, dates and goal, then actions) over the tabs, so switching tabs never shifts the page. The board fills the window below it: four equal lanes that each scroll by themselves. Other project pages run to 1440px max with 24px padding; content pages (dashboard, settings) cap at 768px; auth pages center a 400px card 64px from the top. The ticket detail opens as a dialog up to 1120px wide, split 3:2 between the form and a comments column divided by a 1px rule.
 
-Spacing is a 4px base scale (space-1 through space-6: 4 to 24px), with 28px and 32px used for sidebar and main-area offsets. The board is a four-column grid (each at least 240px, 20px gaps, 1000px minimum) that scrolls horizontally rather than stacking. Rows are 56px minimum; every interactive target is 44px minimum.
+Spacing is a 4px base scale (space-1 through space-6: 4 to 24px), with 28px and 32px used for sidebar and main-area offsets. The board is a four-column grid (each at least 220px, 20px gaps) that scrolls sideways when the window is too narrow for four. Rows are 56px minimum; every interactive target is 44px minimum.
 
-At 767px and below the sidebar becomes an off-canvas drawer behind a 56px carbon header with a menu button; the detail dialog goes full-screen and single-column; grids collapse to one column; board lanes still scroll sideways.
+At 767px and below the sidebar becomes an off-canvas drawer behind a 56px carbon header with a menu button; the detail dialog goes full-screen and single-column; grids collapse to one column; the board shows one lane at a time under a lane picker, in compact cards without the tear line and stage bar, because the picker already names the stage.
 
 ## Elevation & Depth
 
@@ -272,18 +272,21 @@ Plain and firm: solid rectangles with a 650-weight label.
 A ticket on the board is a shipping label.
 - **Corner Style:** 4px.
 - **Background / Border:** label-white with a 1px rule-strong border; border goes carbon on hover (120ms). No shadow.
-- **Structure:** stamp row (reference in Stamp 800 left, type in uppercase Type stamp right, 8px x 12px padding), a 1px dashed rule-strong tear line, the title (Card title, 12px sides), one meta line in label gray separated by `·` (owner, then High/Urgent priority in carbon 700, points, due date; overdue in accent-text 700), then the stage bar.
+- **Structure:** stamp row (reference in Stamp 800 left, type in uppercase Type stamp right, 8px x 12px padding), a 44px `⋯` button at the far right, a 1px dashed rule-strong tear line, the title (Card title, 12px sides), one meta line in label gray separated by `·` (owner, then High/Urgent priority in carbon 700, points, due date; overdue in accent-text 700), then the stage bar.
 - **Quiet defaults:** Medium and Low priority are not printed.
 - **Drag:** grab cursor; 45% opacity while dragging; the target column fills highlight-peach with a 2px dashed signal-orange outline.
 
 ### Stage Bar (signature)
 Four square 4px segments, 3px apart, 12px padding: rule-light for unreached, carbon for passed, signal-orange for current, all delivered-green when done. Decorative (`aria-hidden`); the stage is conveyed by the column.
 
-### Tracking Row ("My requests")
-A full-width 8px-radius panel with a 1px light border above the board. Each row is a button: 72px reference stamp, a 260px truncated title, then a four-step tracker where each step is a 4px top rule over its plain-language name (12px label gray). Passed steps are carbon, the current step has a signal-orange rule and accent-text 700 label, done turns green. A visually hidden "Stage: ..." line carries the state for screen readers. On mobile the tracker wraps below the stamp and title.
+### Card Menu
+The `⋯` button opens one shared popover (212px, white, 1px rule-strong border, 8px radius) listing the four stages under "Move to", with "Here now" beside the current one, then Open ticket. It does everything dragging does, by keyboard and touch. Arrow keys move, Escape closes, and focus returns to the card.
+
+### Board Facts
+Counts sit at the right of the tab row: done, points, added after start, and an accent-text link that filters to tickets at risk. On mobile they take their own line and points are dropped.
 
 ### Column and Group Heads
-No box: a Column head (uppercase 800, 14px) over a 2px carbon rule, with the count beside it in label gray 500 tabular. Used for board columns and My Work groups. Empty columns show a dashed 4px-radius placeholder ("No tickets here.").
+No box: a Column head (uppercase 800, 14px) over a 2px carbon rule, with the count beside it in label gray 500 tabular. Used for board columns and My Work groups. Board columns add a 14px stage circle (empty, quarter, half, green check) and a one-line meaning in Meta. Empty columns show a dashed 4px-radius placeholder that says what belongs there; the copy lives in `LANES` in `app/labels.py`.
 
 ### Navigation
 - **Carbon sidebar:** 240px nav-carbon, 20px x 12px padding. Brand in 800 nav-text; "Projects" in 700 nav-text; project and settings links 44px tall in nav-muted 14px, filling nav-active with nav-text on hover and when active (650). User name and Sign out sit at the bottom above a nav-active rule.
@@ -304,12 +307,15 @@ No box: a Column head (uppercase 800, 14px) over a 2px carbon rule, with the cou
 ### Dialogs
 Native `<dialog>`: white, 1px rule-strong border, 8px radius, 20px padding, 448px max (600px for Gmail labels, 1120px for ticket detail), 40% carbon backdrop. Header row holds a Section heading and a close icon button at the right. In ticket detail the Save bar sticks to the bottom over a 1px rule.
 
+### Messages and First Steps
+Error pages keep the sidebar and say what happened, why it may have, and where to go, in a Headline, one sentence or two, and at most two buttons. A new project replaces its empty backlog with three ruled rows, each with one action, and hides the same actions in the header.
+
 ## Do's and Don'ts
 
 ### Do:
 - **Do** name every ticket by its bold tabular stamp (`KEY-n`) before its title.
 - **Do** show stage with the four-segment bar: carbon passed, signal-orange current, rule-light ahead, all green when done.
-- **Do** use the plain-language labels from `app/labels.py` everywhere: types Initiative, Issue, Review request, Task; stages Not planned, Ready, In progress, Done.
+- **Do** use the plain-language labels from `app/labels.py` everywhere: types Initiative, Issue, Review request, Task; stages To do, Ready, In progress, Done.
 - **Do** divide columns, groups, and modal sections with rules (2px carbon under heads, 1px light between rows).
 - **Do** keep every target at 44px minimum and keep the 3px signal-orange focus ring.
 - **Do** keep one accent-orange primary button per view.
