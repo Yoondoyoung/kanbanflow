@@ -17,10 +17,10 @@ from app.services import register_user
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
-def _set_session(response: Response, user_id: str) -> None:
+def _set_session(response: Response, user: User) -> None:
     response.set_cookie(
         SESSION_COOKIE,
-        make_session_cookie(user_id),
+        make_session_cookie(user),
         max_age=SESSION_MAX_AGE,
         httponly=True,
         samesite="lax",
@@ -32,7 +32,7 @@ def _set_session(response: Response, user_id: str) -> None:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(body: RegisterRequest, response: Response, session: Session = Depends(get_session)):
     user = register_user(session, name=body.name, email=str(body.email), password=body.password)
-    _set_session(response, user.id)
+    _set_session(response, user)
     return user
 
 
@@ -44,7 +44,7 @@ def login(body: LoginRequest, response: Response, session: Session = Depends(get
     hashed = user.password_hash if user else DUMMY_HASH
     if not verify_password(body.password, hashed) or user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
-    _set_session(response, user.id)
+    _set_session(response, user)
     return user
 
 

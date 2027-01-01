@@ -110,7 +110,7 @@ def test_login_rejects_password_over_72_bytes_of_multibyte_text(client, make_use
 
 def test_current_user_raises_401_for_cookie_naming_a_deleted_user(make_user, session):
     user = make_user(email="ada@example.com", password="hunter22")
-    cookie = make_session_cookie(user.id)
+    cookie = make_session_cookie(user)
     session.delete(session.get(User, user.id))
     session.commit()
 

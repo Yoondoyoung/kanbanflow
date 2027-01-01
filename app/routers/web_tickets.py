@@ -1,5 +1,6 @@
 """Ticket pages: detail, edit, status, comments and attachments."""
 
+import json
 from datetime import date
 
 from fastapi import (
@@ -27,7 +28,8 @@ from app.auth import (
     project_writer,
     verify_csrf,
 )
-from app.db import get_session
+from app.db import begin_write, get_session
+from app.errors import Invalid
 from app.github_sync import branch_command, ticket_development, ticket_reference
 from app.models import (
     Priority,
@@ -62,6 +64,22 @@ _STATUS_FORM_FIELD = Form(..., alias="status")
 _MENTION_IDS_FORM = Form(None)
 _FILES_FORM = File(...)
 _DUE_DATE_FORM = Form(None)
+
+
+# What the edit form calls each field.
+_FIELD_LABELS = {
+    "title": "Title",
+    "description": "Details",
+    "type": "Category",
+    "priority": "Priority",
+    "story_points": "Effort",
+    "due_date": "Due date",
+    "assignee_id": "Owner",
+    "status": "Progress",
+    "resolution_notes": "Outcome notes",
+    "blocked_reason": "Blocked reason",
+    "sprint_id": "Schedule",
+}
 
 
 def _project_ticket(session: Session, project: Project, ticket_number: int) -> Ticket:
@@ -196,6 +214,49 @@ def _render_ticket_attachments(
     )
 
 
+def _form_values(ticket: Ticket) -> dict[str, str]:
+    """The edit form's fields as the browser submits them."""
+    values = {
+        "title": ticket.title,
+        "description": ticket.description,
+        "type": ticket.type.value,
+        "priority": ticket.priority.value,
+        "story_points": str(ticket.story_points or ""),
+        "due_date": ticket.due_date.isoformat() if ticket.due_date else "",
+        "assignee_id": ticket.assignee_id or "",
+        "status": ticket.status.value,
+        "resolution_notes": ticket.resolution_notes or "",
+        "blocked_reason": ticket.blocked_reason or "",
+        "sprint_id": ticket.sprint_id or "",
+    }
+    # Textareas submit CRLF; compare and edit with plain newlines.
+    return {name: value.replace("\r\n", "\n") for name, value in values.items()}
+
+
+def _merge_edit(
+    original: str, submitted: dict[str, str], current: dict[str, str]
+) -> tuple[dict[str, str], list[str]]:
+    """Apply only what this person changed, and name fields someone else changed meanwhile.
+
+    `original` is the form as it was first shown. Without it every field would be written
+    back, silently undoing whatever others saved in between.
+    """
+    try:
+        before = json.loads(original)
+        valid = isinstance(before, dict) and all(
+            isinstance(before.get(name), str) for name in submitted
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise Invalid("This page is out of date. Reload it and try again.")
+    edited = {name: value for name, value in submitted.items() if value != before[name]}
+    conflicts = [
+        name for name, value in edited.items() if current[name] not in (before[name], value)
+    ]
+    return {**current, **edited}, conflicts
+
+
 def _ticket_detail(
     request: Request,
     session: Session,
@@ -222,19 +283,8 @@ def _ticket_detail(
         )
         .order_by(Sprint.start_date)
     ).all()
-    form_values = {
-        "title": ticket.title,
-        "description": ticket.description,
-        "type": ticket.type.value,
-        "priority": ticket.priority.value,
-        "story_points": str(ticket.story_points or ""),
-        "due_date": ticket.due_date.isoformat() if ticket.due_date else "",
-        "assignee_id": ticket.assignee_id or "",
-        "status": ticket.status.value,
-        "resolution_notes": ticket.resolution_notes or "",
-        "blocked_reason": ticket.blocked_reason or "",
-        "sprint_id": ticket.sprint_id or "",
-    }
+    form_values = _form_values(ticket)
+    original = json.dumps(form_values)
     if submitted_values is not None:
         form_values.update(submitted_values)
     return render(
@@ -260,6 +310,7 @@ def _ticket_detail(
             "description_editing": error is not None,
             "saved": saved,
             "form_values": form_values,
+            "original": original,
             "active_tab": "board",
             "selected_sprint_id": ticket.sprint_id,
             "detail_drawer": not page,
@@ -513,6 +564,7 @@ def update_ticket_form(
     resolution_notes: str = Form(""),
     blocked_reason: str = Form(""),
     sprint_id: str = Form(""),
+    original: str = Form(""),
     project_and_member: tuple[Project, ProjectMember] = Depends(project_writer),
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
@@ -520,10 +572,6 @@ def update_ticket_form(
     project, _ = project_and_member
     ticket = _project_ticket(session, project, ticket_number)
     is_hx = bool(request.headers.get("HX-Request"))
-    # Browsers submit textareas with CRLF; keep that from reading as an edit.
-    description = description.replace("\r\n", "\n")
-    resolution_notes = resolution_notes.replace("\r\n", "\n")
-    blocked_reason = blocked_reason.replace("\r\n", "\n")
     submitted_values = {
         "title": title,
         "description": description,
@@ -537,31 +585,36 @@ def update_ticket_form(
         "blocked_reason": blocked_reason,
         "sprint_id": sprint_id,
     }
+    submitted_values = {
+        name: value.replace("\r\n", "\n") for name, value in submitted_values.items()
+    }
+    # Nobody may save between comparing with the current ticket and writing over it.
+    begin_write(session)
+    session.refresh(ticket)
+    current = _form_values(ticket)
     try:
-        points = int(story_points) if story_points else None
-        changes = TicketUpdate(
-            title=title,
-            description=description,
-            type=type,
-            priority=priority,
-            story_points=points,
-            due_date=due_date,
-            assignee_id=assignee_id or None,
-            resolution_notes=resolution_notes or None,
-            blocked_reason=blocked_reason or None,
-            sprint_id=sprint_id or None,
-        ).model_dump(exclude_unset=True)
-        status_update = StatusUpdate(status=status_value, resolution_notes=resolution_notes or None)
+        if original:
+            submitted_values, conflicts = _merge_edit(original, submitted_values, current)
+            if conflicts:
+                names = ", ".join(_FIELD_LABELS[name] for name in conflicts)
+                raise Invalid(
+                    f"Someone else changed {names} while you were editing. Your version is "
+                    "shown below and is not saved yet. Save again to replace theirs."
+                )
+        edits = {
+            name: value or None
+            for name, value in submitted_values.items()
+            if value != current[name] and name != "status"
+        }
+        # Empty text is a value for these; for the rest it means "none".
+        for name in {"title", "description", "type", "priority"} & edits.keys():
+            edits[name] = submitted_values[name]
+        if edits.get("story_points"):
+            edits["story_points"] = int(edits["story_points"])
+        changes = TicketUpdate(**edits).model_dump(exclude_unset=True)
+        new_status = StatusUpdate(status=submitted_values["status"]).status
         update_ticket(session, ticket, project, actor=user, commit=False, **changes)
-        ticket = set_status(
-            session,
-            ticket,
-            status_update.status,
-            status_update.resolution_notes,
-            project=project,
-            tasks=tasks,
-            actor=user,
-        )
+        ticket = set_status(session, ticket, new_status, project=project, tasks=tasks, actor=user)
     except (ValidationError, ValueError) as exc:
         error = (
             exc.errors()[0]["msg"]

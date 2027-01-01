@@ -9,5 +9,8 @@ services:
       DATABASE_URL: sqlite:////data/kanbanflow.db
       FORWARDED_ALLOW_IPS: "*"
       ATTACHMENTS_DIR: /data/attachments
+      BACKUP_DIR: /data/backups
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./data:/data

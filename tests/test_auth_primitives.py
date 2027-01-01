@@ -9,6 +9,9 @@ from app.auth import (
     read_session_cookie,
     verify_password,
 )
+from app.models import User
+
+_USER = User(id="user-123", name="Ada", email="ada@example.com", password_hash="x")
 
 
 def test_password_round_trip():
@@ -23,8 +26,8 @@ def test_dummy_hash_never_verifies():
 
 
 def test_session_cookie_round_trip():
-    raw = make_session_cookie("user-123")
-    assert read_session_cookie(raw) == "user-123"
+    raw = make_session_cookie(_USER)
+    assert read_session_cookie(raw)[0] == "user-123"
 
 
 def test_tampered_cookie_is_rejected():
@@ -34,14 +37,14 @@ def test_tampered_cookie_is_rejected():
     # distinct characters can decode to the same signature bytes, making a
     # last-character flip an intermittent no-op. Tampering the payload always
     # changes the signed content, which the HMAC deterministically rejects.
-    raw = make_session_cookie("user-123")
+    raw = make_session_cookie(_USER)
     payload, sep, rest = raw.partition(".")
     tampered_payload = ("x" if payload[0] != "x" else "y") + payload[1:]
     assert read_session_cookie(tampered_payload + sep + rest) is None
 
 
 def test_expired_cookie_is_rejected(monkeypatch):
-    raw = make_session_cookie("user-123")
+    raw = make_session_cookie(_USER)
     real_time = time.time
     monkeypatch.setattr(time, "time", lambda: real_time() + SESSION_MAX_AGE + 10)
     assert read_session_cookie(raw) is None

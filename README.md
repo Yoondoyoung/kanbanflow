@@ -107,6 +107,24 @@ the repository, then add these secrets to the GitHub `production` environment:
 Protect the `production` environment if deployments require manual approval.
 The workflow also supports a manual `workflow_dispatch` run.
 
+### Backups
+
+Docker keeps the newest 30 database copies in `data/backups`: one from just before every start,
+so before each deploy's migrations, and one a day after that. They share the server's disk and
+leave out attachments, so also turn on daily snapshots of the instance with your cloud provider.
+
+To restore one, stop the app, replace the database, and start again:
+
+```bash
+docker compose stop web
+sudo rm -f data/kanbanflow.db-wal data/kanbanflow.db-shm
+sudo cp data/backups/kanbanflow-<time>.db data/kanbanflow.db
+docker compose up -d
+```
+
+A copy from before a migration needs the code from before it too; otherwise the next start
+migrates it again.
+
 ## Develop (without Docker)
 
 ```bash

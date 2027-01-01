@@ -33,6 +33,7 @@ _QUOTA_FULL = "This project's 1 GB of attachment storage is full"
 FILENAME_MAX_LENGTH = 255
 CONTENT_TYPE_MAX_LENGTH = 100
 OCTET_STREAM = "application/octet-stream"
+_PILLOW_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WEBP"}
 
 
 def path(project_id: str, attachment_id: str) -> Path:
@@ -71,9 +72,10 @@ def sniff_image(data: bytes) -> str | None:
     return None
 
 
-def _reencode(data: bytes) -> bytes | None:
+def _reencode(data: bytes, image_type: str) -> bytes | None:
     """Downscale to IMAGE_MAX_EDGE and drop metadata. None means keep the original bytes."""
-    with Image.open(io.BytesIO(data)) as image:
+    # Naming the format keeps uploads away from Pillow's many rarely used decoders.
+    with Image.open(io.BytesIO(data), formats=[_PILLOW_FORMATS[image_type]]) as image:
         if image.width * image.height > IMAGE_MAX_PIXELS:
             raise ValueError("image is too large to decode safely")
         if getattr(image, "is_animated", False):
@@ -102,14 +104,14 @@ def prepare(data: bytes, declared_type: str | None) -> tuple[bytes, str, bool]:
         # Stored as-is (resizing drops the animation), so the pixel cap is the only guard
         # between a tiny file and every viewer's browser decoding a huge canvas.
         try:
-            with Image.open(io.BytesIO(data)) as image:
+            with Image.open(io.BytesIO(data), formats=["GIF"]) as image:
                 too_large = image.width * image.height > IMAGE_MAX_PIXELS
         except Exception:
             too_large = True
         return (data, OCTET_STREAM, False) if too_large else (data, image_type, True)
     try:
         with _DECODE_LOCK:
-            stored = _reencode(data)
+            stored = _reencode(data, image_type)
     except Exception:  # corrupt, truncated, or over the pixel cap: keep it as a download
         return data, OCTET_STREAM, False
     return (data if stored is None else stored), image_type, True

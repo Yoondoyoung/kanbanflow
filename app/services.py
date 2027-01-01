@@ -171,8 +171,13 @@ def change_user_password(
 ) -> None:
     _require_current_password(user, current_password)
     validate_password(new_password)
-    user.password_hash = hash_password(new_password)
+    user.password_hash = hash_password(new_password)  # also ends every existing session
     session.add(user)
+    session.exec(
+        update(ApiToken)
+        .where(ApiToken.user_id == user.id, ApiToken.revoked_at.is_(None))
+        .values(revoked_at=utcnow())
+    )
     session.commit()
 
 
