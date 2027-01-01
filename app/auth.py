@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 from datetime import timedelta
 
@@ -36,15 +37,24 @@ def verify_password(plain: str, hashed: str) -> bool:
 DUMMY_HASH = hash_password("kanbanflow-dummy-password-for-constant-time-login")
 
 
-def make_session_cookie(user_id: str) -> str:
-    return _serializer.dumps(user_id)
+def _password_mark(user: User) -> str:
+    """Changes whenever the password does, which ends every session issued before."""
+    key = settings.session_secret.encode()
+    return hmac.new(key, user.password_hash.encode(), hashlib.sha256).hexdigest()[:32]
 
 
-def read_session_cookie(raw: str) -> str | None:
+def make_session_cookie(user: User) -> str:
+    return _serializer.dumps([user.id, _password_mark(user)])
+
+
+def read_session_cookie(raw: str) -> tuple[str, str] | None:
+    """The user id and password mark in a genuine, unexpired cookie."""
     try:
-        return _serializer.loads(raw, max_age=SESSION_MAX_AGE)
+        payload = _serializer.loads(raw, max_age=SESSION_MAX_AGE)
     except BadData:
         return None
+    # Cookies from before the mark hold a bare user id.
+    return tuple(payload) if isinstance(payload, list) and len(payload) == 2 else None
 
 
 def issue_api_token(
@@ -112,11 +122,14 @@ def optional_user(request: Request, session: Session = Depends(get_session)) -> 
     raw = request.cookies.get(SESSION_COOKIE)
     if not raw:
         return None
-    user_id = read_session_cookie(raw)
-    if user_id is None:
+    cookie = read_session_cookie(raw)
+    if cookie is None:
         return None
+    user_id, mark = cookie
     user = session.get(User, user_id)
-    return user if user is not None and user.deleted_at is None else None
+    if user is None or user.deleted_at is not None:
+        return None
+    return user if hmac.compare_digest(mark, _password_mark(user)) else None
 
 
 def current_user(user: User | None = Depends(optional_user)) -> User:

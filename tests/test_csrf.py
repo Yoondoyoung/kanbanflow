@@ -51,7 +51,9 @@ def test_session_cookie_does_not_validate_as_csrf_token():
     # The session and CSRF serializers use different salts ("kf-session" vs
     # "kf-csrf") specifically so a session cookie can't be replayed as a CSRF
     # token. Prove it rather than just inferring it from the constants.
-    cookie = make_session_cookie("user-1")
+    cookie = make_session_cookie(
+        User(id="user-1", name="Ada", email="ada@example.com", password_hash="x")
+    )
     assert read_csrf_token(cookie) is None
 
 

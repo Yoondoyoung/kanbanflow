@@ -82,7 +82,7 @@ def login_submit(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
     response = RedirectResponse("/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    _set_session(response, user.id)
+    _set_session(response, user)
     return response
 
 
@@ -125,7 +125,7 @@ def register_submit(
             status_code=exc.status_code,
         )
     response = RedirectResponse("/dashboard", status_code=status.HTTP_303_SEE_OTHER)
-    _set_session(response, user.id)
+    _set_session(response, user)
     return response
 
 
@@ -238,7 +238,9 @@ def update_password(
         )
     except HTTPException as exc:
         return _settings_error(request, session, user, exc)
-    return RedirectResponse("/settings?password_saved=1", status_code=status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse("/settings?password_saved=1", status_code=status.HTTP_303_SEE_OTHER)
+    _set_session(response, user)  # every older cookie, this browser's included, just died
+    return response
 
 
 @router.post("/settings/tokens", dependencies=[Depends(verify_csrf)])
