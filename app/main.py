@@ -13,6 +13,7 @@ from sqlmodel import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app import backup
 from app.auth import SESSION_COOKIE
 from app.config import settings
 from app.db import get_session
@@ -41,15 +42,19 @@ from app.security import enforce_auth_rate_limit
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    poller = asyncio.create_task(poll_forever()) if gmail_is_configured() else None
+    jobs = []
+    if gmail_is_configured():
+        jobs.append(asyncio.create_task(poll_forever()))
+    if settings.backup_dir:
+        jobs.append(asyncio.create_task(backup.run_daily()))
     try:
         async with http_session_manager(settings.allowed_hosts, settings.allowed_origins):
             yield
     finally:
-        if poller is not None:
-            poller.cancel()
+        for job in jobs:
+            job.cancel()
             with suppress(asyncio.CancelledError):
-                await poller
+                await job
 
 
 app = FastAPI(title="Kanban Flow", lifespan=lifespan)

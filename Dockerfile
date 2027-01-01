@@ -11,5 +11,9 @@ RUN uv sync --frozen --no-dev
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
+COPY deploy/start.sh ./start.sh
 
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]
+RUN useradd --system --user-group --uid 10001 --no-create-home app
+
+# Starts as root only to hand the mounted /data to `app`; see start.sh.
+CMD ["sh", "start.sh"]
