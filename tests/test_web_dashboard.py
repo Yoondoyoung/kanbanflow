@@ -475,7 +475,7 @@ def test_my_requests_show_the_latest_thing_someone_else_did(
         if f"</span> {title}</a>" in row
     }
 
-    assert "Bob · Moved from Not planned to In progress" in rows["Moved"]
+    assert "Bob · Moved from To do to In progress" in rows["Moved"]
     assert "Bob · Commented: Which &lt;b&gt;report&lt;/b&gt;?" in rows["Asked"]
     assert "request-update" not in rows["Untouched"]
     assert "Blocked: My own note" in rows["Moved"]

@@ -20,7 +20,7 @@ from app.config import settings
 from app.db import get_session
 from app.gmail import gmail_is_configured
 from app.gmail_sync import poll_forever
-from app.labels import STATUS_LABELS, TYPE_LABELS
+from app.labels import LANES, STATUS_LABELS, TYPE_LABELS
 from app.mcp_server import MCPHTTPApp, http_session_manager
 from app.rendering import render_markdown
 from app.routers import (
@@ -166,6 +166,7 @@ templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.filters["markdown"] = render_markdown
 templates.env.globals["type_labels"] = TYPE_LABELS
 templates.env.globals["status_labels"] = STATUS_LABELS
+templates.env.globals["lanes"] = LANES
 # Content hash per file, so a deploy changes the URL and browsers drop their cached copy.
 templates.env.globals["asset_version"] = {
     name: hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:10]

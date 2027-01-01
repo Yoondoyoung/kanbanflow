@@ -152,7 +152,7 @@ def test_at_risk_count_opens_exactly_those_tickets(board):
     board.add("Overdue one", due_date=date.today() - timedelta(1))
     board.add("Healthy one")
 
-    assert '<dt>At risk</dt><dd><a href="?risk=1">2</a></dd>' in board.page()
+    assert '<a href="?risk=1">2 at risk</a>' in board.page()
     columns = board.page("?risk=1").split('class="board-columns"')[1]
     assert "Blocked one" in columns and "Overdue one" in columns
     assert "Healthy one" not in columns

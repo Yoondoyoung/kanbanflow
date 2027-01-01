@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -218,10 +219,9 @@ def test_active_sprint_summary_uses_current_ticket_metrics(
     page = client.get(f"/projects/{project.slug}").text
 
     assert 'data-testid="sprint-summary"' in page
-    assert "<dt>Completed</dt><dd>2 / 7 · 29%</dd>" in page
-    assert "<dt>Effort</dt><dd>5 / 8</dd>" in page
-    assert "<dt>Rollover</dt><dd>2</dd>" in page
-    assert '<dt>At risk</dt><dd><a href="?risk=1">4</a></dd>' in page
+    assert "<b>2 of 7</b> done" in page
+    assert "<b>5 of 8</b> pts" in page
+    assert '<a href="?risk=1">4 at risk</a>' in page
 
 
 def test_empty_active_sprint_summary_is_zero(client, active_sprint_world, login_as):
@@ -230,7 +230,7 @@ def test_empty_active_sprint_summary_is_zero(client, active_sprint_world, login_
     page = client.get(f"/projects/{active_sprint_world.project.slug}").text
 
     assert 'data-testid="sprint-summary"' in page
-    assert "0 / 0 · 0%" in page
+    assert "<b>0 of 0</b> done" in page
 
 
 def test_board_uses_a_drawer_and_exposes_clear_filters(client, active_sprint_world, login_as):
@@ -244,16 +244,18 @@ def test_board_uses_a_drawer_and_exposes_clear_filters(client, active_sprint_wor
     assert f'href="/projects/{project.slug}">Clear filters</a>' in page
 
 
-def test_board_collapses_filters_until_one_is_active(client, active_sprint_world, login_as):
+def test_board_keeps_filters_closed_even_when_one_is_active(client, active_sprint_world, login_as):
     project = active_sprint_world.project
     login_as(active_sprint_world.owner.email)
 
     unfiltered = client.get(f"/projects/{project.slug}").text
     filtered = client.get(f"/projects/{project.slug}?mine=1").text
 
-    assert '<details class="board-filter-details">' in unfiltered
-    assert '<details class="board-filter-details" open>' in filtered
-    assert "Filter tickets" in unfiltered
+    # The panel floats over the lanes, so an active filter must not open it by itself.
+    for page in (unfiltered, filtered):
+        assert '<details class="board-filter-details">' in page
+    assert "Clear filters" not in unfiltered
+    assert "Clear filters" in filtered
 
 
 def test_board_groups_owner_sprint_actions(client, active_sprint_world, login_as):
@@ -273,8 +275,8 @@ def test_board_renders_filter_state_and_plain_nested_dialogs(client, active_spri
     response = client.get(f"/projects/{active_sprint_world.project.slug}?mine=1")
 
     assert response.status_code == 200
-    assert 'class="project-board"' in response.text
-    assert 'class="board-filter-summary">Filters active</p>' in response.text
+    assert 'class="project-board is-board"' in response.text
+    assert 'name="mine" value="1" checked' in response.text
     assert '<dialog id="ticket-modal"' in response.text
     assert 'id="ticket-modal" x-ref="ticketModal" class="app-dialog"' in response.text
     assert "sketch" not in response.text
@@ -283,7 +285,7 @@ def test_board_renders_filter_state_and_plain_nested_dialogs(client, active_spri
 def test_board_css_draws_label_cards_with_a_stage_bar(client):
     css = client.get("/static/app.css").text
 
-    assert "grid-template-columns: repeat(4, minmax(240px, 1fr));" in css
+    assert "grid-template-columns: repeat(4, minmax(220px, 1fr));" in css
     assert ".board-scroll { overflow-x: auto;" in css
     for selector in (
         ".ticket-label-top {",
@@ -292,7 +294,7 @@ def test_board_css_draws_label_cards_with_a_stage_bar(client):
         ".ticket-stage.is-done > span {",
     ):
         assert selector in css
-    column_heading = css.split(".board-column h2 {", 1)[1].split("}", 1)[0]
+    column_heading = css.split(".board-column > header {", 1)[1].split("}", 1)[0]
     assert "border-bottom: 2px solid var(--text);" in column_heading
     mobile = css.split("@media (max-width: 767px)", 1)[1]
     assert ".project-board { padding: var(--space-4); }" in mobile
@@ -386,7 +388,7 @@ def test_blank_select_filters_render_the_html_board(client, active_sprint_world,
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert 'class="project-board"' in response.text
+    assert 'class="project-board is-board"' in response.text
 
 
 def test_board_exposes_native_drag_and_drop_contract():
@@ -554,11 +556,13 @@ def test_board_nav_marks_the_board_tab_current(client, active_sprint_world, logi
     assert f'href="/projects/{active_sprint_world.project.slug}" aria-current="page"' in page.text
 
 
-def test_board_css_keeps_columns_horizontally_scrollable_on_mobile():
+def test_board_scrolls_sideways_on_narrow_desktops_and_shows_one_lane_on_phones():
     stylesheet = Path("app/static/app.css").read_text()
 
     assert ".board-scroll { overflow-x: auto;" in stylesheet
-    assert "grid-template-columns: repeat(4, minmax(240px, 1fr));" in stylesheet
+    assert "grid-template-columns: repeat(4, minmax(220px, 1fr));" in stylesheet
+    mobile = stylesheet.split("@media (max-width: 767px)", 1)[1]
+    assert ".board-column:not(.is-shown), .board-column > header { display: none; }" in mobile
 
 
 def test_board_accessibility_uses_labeled_filters_and_human_status_text(
@@ -569,10 +573,9 @@ def test_board_accessibility_uses_labeled_filters_and_human_status_text(
     page = client.get(f"/projects/{active_sprint_world.project.slug}").text
 
     assert 'aria-label="Board filters"' in page
-    assert '<label for="assignee-filter">Owner</label>' in page
-    assert '<label for="type-filter">Category</label>' in page
-    assert '<label for="priority-filter">Priority</label>' in page
-    assert 'role="region" aria-label="Board columns" tabindex="0"' in page
+    for label, name in (("Owner", "assignee_id"), ("Category", "type"), ("Priority", "priority")):
+        assert re.search(rf'<label>{label}\s*<select name="{name}">', page)
+    assert page.count('tabindex="0" role="region" aria-labelledby="column-') == 4
     assert 'aria-current="page">Board</a>' in page
     assert "In progress" in page
 
@@ -757,62 +760,3 @@ def test_board_card_labels_unassigned_ticket(client, active_sprint_world, engine
     card = page.split(f'id="ticket-{ticket_id}"', 1)[1].split("</article>", 1)[0]
 
     assert "Unassigned" in card
-
-
-def test_board_tracks_my_requests_by_stage(
-    client, active_sprint_world, engine, make_user, login_as
-):
-    owner = active_sprint_world.owner
-    project = active_sprint_world.project
-    other = make_user(email="grace@example.com")
-    sprint_id = active_sprint_world.sprint.id
-    with Session(engine) as session:
-        session.add_all(
-            [
-                Ticket(
-                    ticket_number=1,
-                    project_id=project.id,
-                    title="Shipped request",
-                    status=TicketStatus.DONE,
-                    sprint_id=sprint_id,
-                    creator_id=owner.id,
-                ),
-                Ticket(
-                    ticket_number=2,
-                    project_id=project.id,
-                    title="Moving request",
-                    status=TicketStatus.SELECTED,
-                    sprint_id=sprint_id,
-                    creator_id=owner.id,
-                ),
-                Ticket(
-                    ticket_number=3,
-                    project_id=project.id,
-                    title="Someone else's",
-                    sprint_id=sprint_id,
-                    creator_id=other.id,
-                ),
-            ]
-        )
-        session.commit()
-    login_as(owner.email)
-
-    page = client.get(f"/projects/{project.slug}").text
-    strip = page.split('class="my-requests"', 1)[1].split("</section>", 1)[0]
-
-    assert "Someone else&#39;s" not in strip and "Someone else's" not in strip
-    assert strip.index("Moving request") < strip.index("Shipped request")
-    moving = strip.split("Moving request", 1)[1].split("</li>", 1)[0]
-    assert "Stage: Ready" in moving
-    assert (
-        '<span class="is-passed">Not planned</span><span class="is-current">Ready</span>' in moving
-    )
-    assert "my-request-steps is-done" in strip.split("Shipped request", 1)[1]
-
-
-def test_board_hides_my_requests_when_user_filed_nothing(client, active_sprint_world, login_as):
-    login_as(active_sprint_world.owner.email)
-
-    page = client.get(f"/projects/{active_sprint_world.project.slug}").text
-
-    assert 'class="my-requests"' not in page

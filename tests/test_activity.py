@@ -63,7 +63,7 @@ def test_timeline_reads_newest_first_in_plain_words(session, make_user, make_pro
         ("Ada", "Assigned to Ada"),
         ("Ada", "Cleared the blocker"),
         ("Ada", "Marked blocked: Waiting for keys"),
-        ("Ada", "Moved from Not planned to In progress"),
+        ("Ada", "Moved from To do to In progress"),
         ("Ada", "Created"),
     ]
 
@@ -112,7 +112,7 @@ def test_pull_request_moves_are_attributed_to_github(session, make_user, make_pr
         [f"{project.key}-1"],
     )
 
-    assert _lines(session, ticket)[0] == ("GitHub", "Moved from Not planned to In progress")
+    assert _lines(session, ticket)[0] == ("GitHub", "Moved from To do to In progress")
 
 
 def test_web_and_api_changes_name_the_signed_in_user(
@@ -147,10 +147,10 @@ def test_web_and_api_changes_name_the_signed_in_user(
             ("Bob", "Renamed from “Retry” to “Retry twice”"),
             ("Bob", "Changed priority from Medium to High"),
             ("Bob", "Moved from Ready to In progress"),
-            ("Bob", "Moved from Not planned to Ready"),
+            ("Bob", "Moved from To do to Ready"),
         ]
     page = client.get(url).text
-    assert "Moved from Not planned to Ready" in page
+    assert "Moved from To do to Ready" in page
 
 
 def test_a_ticket_can_be_edited_any_number_of_times(client, make_user, make_project, login_as):

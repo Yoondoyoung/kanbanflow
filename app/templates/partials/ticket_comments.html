@@ -56,7 +56,7 @@
     <div class="ticket-mention-composer">
       <label for="new-comment-body">Add a comment</label>
       <textarea id="new-comment-body" name="body" rows="3" maxlength="5000" required
-                data-mention-input aria-autocomplete="list" aria-controls="new-comment-mentions" aria-expanded="false"
+                data-mention-input aria-autocomplete="list" aria-controls="new-comment-mentions"
                 placeholder="Type @ to mention a teammate"></textarea>
       <div id="new-comment-mentions" class="ticket-mention-menu" role="listbox" aria-label="Project members" hidden>
         {% for member in members %}<button type="button" role="option" aria-selected="false"

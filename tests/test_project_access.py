@@ -181,9 +181,7 @@ def test_whitespace_only_name_update_is_rejected(client, make_user, make_project
     assert client.get(f"/api/v1/projects/{project.slug}").json()["name"] == "Payment Gateway"
 
 
-def test_explicit_null_project_update_fields_are_ignored(
-    client, make_user, make_project, login_as
-):
+def test_explicit_null_project_update_fields_are_ignored(client, make_user, make_project, login_as):
     owner = make_user(email="ada@example.com")
     project = make_project(owner, name="Payment Gateway")
     login_as(owner.email)

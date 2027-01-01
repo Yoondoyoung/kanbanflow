@@ -3,7 +3,7 @@
 {% block title %}{{ project.name }}{% endblock %}
 
 {% block content %}
-<div class="project-board" data-board-csrf="{{ csrf_token }}" x-data="{ ticketError: '', ticketOpener: null }" @ticket-drawer-closed.window="$nextTick(() => document.getElementById(`ticket-${ticketOpener}`)?.querySelector('button')?.focus())">
+<div class="project-board is-board" data-board-csrf="{{ csrf_token }}" x-data="{ ticketError: '', ticketOpener: null, lane: '{{ shown_lane }}' }" @ticket-drawer-closed.window="$nextTick(() => document.getElementById(`ticket-${ticketOpener}`)?.querySelector('button')?.focus())">
   <header class="project-header">
     <div>
       <h1 class="project-title">{{ project.name }}</h1>
@@ -12,7 +12,32 @@
       {% include "partials/sprint_selector.html" %}
     </div>
     <div class="project-actions">
-      <button class="app-primary-button" type="button" x-ref="ticketModalOpener" @click="$refs.ticketModal.showModal(); $nextTick(() => $refs.ticketTitle.focus())">New ticket</button>
+      <details class="board-filter-details">
+        <summary class="app-ghost-button">Filter</summary>
+        <form class="board-filters" method="get" aria-label="Board filters">
+          <label class="board-filter-check"><input type="checkbox" name="mine" value="1"{% if mine %} checked{% endif %}> My tickets</label>
+          <label class="board-filter-check"><input type="checkbox" name="risk" value="1"{% if risk %} checked{% endif %}> At risk</label>
+          <label>Owner
+            <select name="assignee_id">
+              <option value="">Anyone</option>
+              {% for member_user in members %}<option value="{{ member_user.id }}"{% if assignee_id == member_user.id %} selected{% endif %}>{{ member_user.name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Category
+            <select name="type">
+              <option value="">All categories</option>
+              {% for ticket_type in ticket_types %}<option value="{{ ticket_type.value }}"{% if type_filter == ticket_type %} selected{% endif %}>{{ type_labels[ticket_type.value] }}</option>{% endfor %}
+            </select>
+          </label>
+          <label>Priority
+            <select name="priority">
+              <option value="">All priorities</option>
+              {% for ticket_priority in priorities %}<option value="{{ ticket_priority.value }}"{% if priority_filter == ticket_priority %} selected{% endif %}>{{ ticket_priority.value|capitalize }}</option>{% endfor %}
+            </select>
+          </label>
+          <button class="app-secondary-button" type="submit">Show matching tickets</button>
+        </form>
+      </details>
       {% if role == 'OWNER' %}
       <details class="project-sprint-actions">
         <summary class="app-secondary-button">Sprint actions</summary>
@@ -24,98 +49,38 @@
         </div>
       </details>
       {% endif %}
+      <button class="app-primary-button" type="button" x-ref="ticketModalOpener" @click="$refs.ticketModal.showModal(); $nextTick(() => $refs.ticketTitle.focus())">New ticket</button>
     </div>
   </header>
 
   {% include "partials/project_nav.html" %}
 
-  {% if sprint_summary %}
-  <dl class="sprint-summary" data-testid="sprint-summary">
-    <div class="sprint-summary-primary"><dt>Completed</dt><dd>{{ sprint_summary.completed_count }} / {{ sprint_summary.total_count }} · {{ sprint_summary.completion_percent }}%</dd></div>
-    <div class="sprint-summary-primary"><dt>At risk</dt><dd>{% if sprint_summary.at_risk_count %}<a href="?risk=1">{{ sprint_summary.at_risk_count }}</a>{% else %}0{% endif %}</dd></div>
-    <div class="sprint-summary-secondary"><dt>Effort</dt><dd>{{ sprint_summary.completed_points }} / {{ sprint_summary.total_points }}</dd></div>
-    {% if sprint_summary.added_count %}
-    <div class="sprint-summary-secondary"><dt>Added after start</dt><dd>{{ sprint_summary.added_count }} · {{ sprint_summary.added_points }} pts</dd></div>
-    {% endif %}
-    <div class="sprint-summary-secondary"><dt>Rollover</dt><dd>{{ sprint_summary.rollover_count }}</dd></div>
-  </dl>
-  {% endif %}
-
-  {% if my_requests %}
-  <section class="my-requests" aria-labelledby="my-requests-heading">
-    <h2 id="my-requests-heading">My requests</h2>
-    <ol>
-      {% for request_ticket in my_requests %}
-      {% set stage = ['BACKLOG', 'SELECTED', 'IN_PROGRESS', 'DONE'].index(request_ticket.status.value) %}
-      <li class="my-request">
-        <button type="button" class="my-request-open" @click="ticketOpener = '{{ request_ticket.id }}'"
-                hx-get="/projects/{{ project.slug }}/tickets/{{ request_ticket.ticket_number }}"
-                hx-target="#ticket-detail-root" hx-swap="innerHTML">
-          <span class="my-request-number">{{ project.key }}-{{ request_ticket.ticket_number }}</span>
-          <span class="my-request-title">{{ request_ticket.title }}</span>
-          <span class="sr-only">Stage: {{ status_labels[columns[stage].value] }}</span>
-          <span class="my-request-steps{% if stage == 3 %} is-done{% endif %}" aria-hidden="true">
-            {% for column in columns %}<span{% if loop.index0 < stage %} class="is-passed"{% elif loop.index0 == stage %} class="is-current"{% endif %}>{{ status_labels[column.value] }}</span>{% endfor %}
-          </span>
-        </button>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-  {% endif %}
-
-  <details class="board-filter-details"{% if mine or risk or assignee_id or type_filter or priority_filter %} open{% endif %}>
-    <summary>Filter tickets</summary>
-    <form class="board-filters" method="get" aria-label="Board filters">
-    <div class="board-filter-controls">
-      <label class="board-filter-check"><input type="checkbox" name="mine" value="1"{% if mine %} checked{% endif %}> My tickets</label>
-      <label class="board-filter-check"><input type="checkbox" name="risk" value="1"{% if risk %} checked{% endif %}> At risk</label>
-      <label for="assignee-filter">Owner</label>
-      <select id="assignee-filter" name="assignee_id">
-        <option value="">Anyone</option>
-        {% for member_user in members %}
-        <option value="{{ member_user.id }}"{% if assignee_id == member_user.id %} selected{% endif %}>{{ member_user.name }}</option>
-        {% endfor %}
-      </select>
-      <label for="type-filter">Category</label>
-      <select id="type-filter" name="type">
-        <option value="">All categories</option>
-        {% for ticket_type in ticket_types %}
-        <option value="{{ ticket_type.value }}"{% if type_filter == ticket_type %} selected{% endif %}>{{ type_labels[ticket_type.value] }}</option>
-        {% endfor %}
-      </select>
-      <label for="priority-filter">Priority</label>
-      <select id="priority-filter" name="priority">
-        <option value="">All priorities</option>
-        {% for ticket_priority in priorities %}
-        <option value="{{ ticket_priority.value }}"{% if priority_filter == ticket_priority %} selected{% endif %}>{{ ticket_priority.value|capitalize }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    <button class="app-secondary-button" type="submit">Filter</button>
-    {% if mine or risk or assignee_id or type_filter or priority_filter %}
-    <p class="board-filter-summary">Filters active</p>
-    <a class="app-ghost-button" href="/projects/{{ project.slug }}">Clear filters</a>
-    {% endif %}
-    </form>
-  </details>
-
 <p class="board-drag-status" data-board-drag-status role="status" aria-live="polite" hidden></p>
 
 <div class="board-workspace">
-    <div class="board-scroll" role="region" aria-label="Board columns" tabindex="0">
+    {# Phones show one lane at a time; wider screens hide this and show all four. #}
+    <div class="lane-picker" role="group" aria-label="Column to show">
+      {% for column in columns %}
+      <button type="button" data-show-lane="{{ column.value }}" aria-pressed="{{ 'true' if column.value == shown_lane else 'false' }}" :aria-pressed="(lane === '{{ column.value }}').toString()" @click="lane = '{{ column.value }}'">{{ status_labels[column.value] }} {{ tickets_by_status[column.value]|length }}{% if column.value in truncated_columns %}+{% endif %}</button>
+      {% endfor %}
+    </div>
+    <div class="board-scroll">
       <div class="board-columns">
       {% for column in columns %}
-      <section class="board-column" aria-labelledby="column-{{ column.value }}-heading">
-        <h2 id="column-{{ column.value }}-heading">
-          {{ status_labels[column.value] }}
-          <span data-testid="column-count-{{ column.value }}">{{ tickets_by_status[column.value]|length }}{% if column.value in truncated_columns %}+{% endif %}</span>
-        </h2>
-        <div id="column-{{ column.value }}" data-drop-status="{{ column.value }}">
+      <section class="board-column{% if column.value == shown_lane %} is-shown{% endif %}" data-lane="{{ column.value }}" :class="{ 'is-shown': lane === '{{ column.value }}' }">
+        <header>
+          <h2 id="column-{{ column.value }}-heading">
+            {% with stage = loop.index0 %}{% include "partials/stage_icon.html" %}{% endwith %}
+            {{ status_labels[column.value] }}
+            <span data-testid="column-count-{{ column.value }}">{{ tickets_by_status[column.value]|length }}{% if column.value in truncated_columns %}+{% endif %}</span>
+          </h2>
+          <p>{{ lanes[column.value].hint }}</p>
+        </header>
+        <div id="column-{{ column.value }}" class="board-lane" data-drop-status="{{ column.value }}" tabindex="0" role="region" aria-labelledby="column-{{ column.value }}-heading">
           {% for ticket in tickets_by_status[column.value] %}
             {% include "partials/ticket_card.html" %}
           {% else %}
-          <p class="board-empty-state" data-testid="empty-lane-{{ column.value }}">No tickets here.</p>
+          <p class="board-empty-state" data-testid="empty-lane-{{ column.value }}">{% if filters_active %}No tickets match the filter.{% else %}<b>{{ lanes[column.value].empty }}</b> {{ lanes[column.value].next }}{% endif %}</p>
           {% endfor %}
           {% if column.value in truncated_columns %}
           <p class="board-truncated">Showing the first 200 tickets.</p>
@@ -124,6 +89,14 @@
       </section>
       {% endfor %}
       </div>
+    </div>
+    <div id="card-menu" class="card-menu" role="menu" aria-label="Ticket actions" popover>
+      <p id="card-menu-move">Move to</p>
+      {% for column in columns %}
+      <button type="button" role="menuitemradio" aria-checked="false" data-move-to="{{ column.value }}">{% with stage = loop.index0 %}{% include "partials/stage_icon.html" %}{% endwith %}{{ status_labels[column.value] }}</button>
+      {% endfor %}
+      <hr>
+      <button type="button" role="menuitem" data-open-ticket>Open ticket</button>
     </div>
     <div id="ticket-detail-root" class="ticket-detail-root" aria-live="polite" @htmx:before-swap.camel="if ($event.detail.xhr.status === 422 && ($event.detail.xhr.getResponseHeader('Content-Type') || '').startsWith('text/html')) { $event.detail.shouldSwap = true; $event.detail.isError = false; $event.detail.target = $el; $event.detail.swapOverride = 'innerHTML' }"></div>
   </div>
