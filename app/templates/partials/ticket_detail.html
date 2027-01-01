@@ -36,6 +36,7 @@
     {% set member_ids = members | map(attribute='id') | list %}
     {% set sprint_ids = sprints | map(attribute='id') | list %}
     <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="original" value="{{ original }}">
     <div class="ticket-title-field">
       <label class="sr-only" for="detail-title">Work item title</label>
       <input id="detail-title" name="title" value="{{ form_values['title'] }}" required>
