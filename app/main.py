@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlmodel import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -37,6 +38,7 @@ from app.routers import (
     web_sprints,
     web_tickets,
 )
+from app.routers.web_errors import error_page, wants_page
 from app.security import enforce_auth_rate_limit
 
 
@@ -89,7 +91,19 @@ async def send_signed_out_visitors_to_login(request: Request, exc: StarletteHTTP
             )
         if "text/html" in request.headers.get("accept", ""):
             return RedirectResponse("/login", status_code=303)
+    if wants_page(request):
+        return await run_in_threadpool(error_page, request, exc.status_code, exc.detail)
     return await http_exception_handler(request, exc)
+
+
+@app.exception_handler(Exception)
+async def explain_unexpected_errors(request: Request, _exc: Exception) -> Response:
+    """Starlette still logs the traceback; this only replaces its bare text response."""
+    if wants_page(request):
+        response = await run_in_threadpool(error_page, request, 500)
+    else:
+        response = JSONResponse({"detail": "Internal Server Error"}, status_code=500)
+    return _set_security_headers(response)
 
 
 UNSAFE_METHODS = {"POST", "PATCH", "PUT", "DELETE"}

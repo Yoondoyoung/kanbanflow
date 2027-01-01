@@ -102,6 +102,7 @@ def _backlog(
             ),
             "recent_velocity": recent_velocity,
             "tickets": tickets,
+            "is_new": _is_new(session, project),
             "risks": {ticket.id: risk_reasons(ticket, date.today()) for ticket in tickets},
             "q": q,
             "priority_filter": priority,
@@ -124,6 +125,13 @@ def _backlog(
         },
         status_code=status_code,
         session=session,
+    )
+
+
+def _is_new(session: Session, project: Project) -> bool:
+    return not (
+        session.exec(select(Ticket.id).where(Ticket.project_id == project.id)).first()
+        or session.exec(select(Sprint.id).where(Sprint.project_id == project.id)).first()
     )
 
 

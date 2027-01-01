@@ -13,15 +13,30 @@
       {% endif %}
       {% include "partials/sprint_selector.html" %}
     </div>
+    {% if not is_new %}
     <div class="project-actions"{% if role == 'OWNER' %} data-testid="owner-planning-controls"{% endif %}>
       <button class="app-secondary-button" type="button" x-ref="ticketModalOpener" @click="$refs.ticketModal.showModal(); $nextTick(() => $refs.ticketTitle.focus())">New ticket</button>
       {% if role == 'OWNER' and not planning_sprint %}
       <button class="app-primary-button" type="button" x-ref="sprintFormOpener" @click="$refs.sprintForm.showModal()">Add sprint</button>
       {% endif %}
     </div>
+    {% endif %}
   </header>
 
   {% include "partials/project_nav.html" %}
+
+  {% if is_new %}
+  <section aria-labelledby="start-heading">
+    <h2 id="start-heading" class="start-heading">Get this project going</h2>
+    <ol class="start-steps">
+      <li><div><b>File the first ticket</b><p>A bug, a request or a task. It waits in the backlog until you plan it.</p></div><button class="app-primary-button" type="button" x-ref="ticketModalOpener" @click="$refs.ticketModal.showModal(); $nextTick(() => $refs.ticketTitle.focus())">New ticket</button></li>
+      {% if role == 'OWNER' %}
+      <li><div><b>Add a sprint</b><p>Pick dates and a goal, then choose tickets from the backlog.</p></div><button class="app-secondary-button" type="button" x-ref="sprintFormOpener" @click="$refs.sprintForm.showModal()">Add sprint</button></li>
+      <li><div><b>Add your team</b><p>They need a Kanban Flow account first.</p></div><a class="app-secondary-button" href="/projects/{{ project.slug }}/settings#members-heading">Add people</a></li>
+      {% endif %}
+    </ol>
+  </section>
+  {% endif %}
 
   {% if planning_sprint %}
   <section class="backlog-planning-sprint" aria-labelledby="planning-heading">
@@ -51,8 +66,8 @@
     <div class="backlog-list-header"><div><h2 id="backlog-heading">Unscheduled tickets</h2></div></div>
     <form class="board-filters" method="get" aria-label="Backlog filters">
       <input class="app-input" type="search" name="q" value="{{ q }}" placeholder="Search titles">
-      <select name="type"><option value="">All categories</option>{% for value in ticket_types %}<option value="{{ value.value }}"{% if type_filter == value %} selected{% endif %}>{{ type_labels[value.value] }}</option>{% endfor %}</select>
-      <select name="priority"><option value="">All priorities</option>{% for value in priorities %}<option value="{{ value.value }}"{% if priority_filter == value %} selected{% endif %}>{{ value.value|title }}</option>{% endfor %}</select>
+      <select name="type" aria-label="Category"><option value="">All categories</option>{% for value in ticket_types %}<option value="{{ value.value }}"{% if type_filter == value %} selected{% endif %}>{{ type_labels[value.value] }}</option>{% endfor %}</select>
+      <select name="priority" aria-label="Priority"><option value="">All priorities</option>{% for value in priorities %}<option value="{{ value.value }}"{% if priority_filter == value %} selected{% endif %}>{{ value.value|title }}</option>{% endfor %}</select>
       <button class="app-secondary-button">Filter</button>
     </form>
     {% set can_plan = role == 'OWNER' and destination_sprints %}
@@ -94,6 +109,8 @@
   </section>
   <div id="backlog-feedback" class="form-error" role="status" aria-live="polite" hidden @htmx:before-swap.camel="if ($event.detail.xhr.status >= 400) { $el.hidden = false; $event.detail.shouldSwap = true; $event.detail.isError = false }"></div>
   <div id="ticket-detail-root" class="ticket-detail-root" aria-live="polite" @htmx:before-swap.camel="if ($event.detail.xhr.status === 422 && ($event.detail.xhr.getResponseHeader('Content-Type') || '').startsWith('text/html')) { $event.detail.shouldSwap = true; $event.detail.isError = false; $event.detail.target = $el; $event.detail.swapOverride = 'innerHTML' }"></div>
+  {% elif not is_new %}
+  <p class="board-empty-state backlog-empty"><b>The backlog is empty</b> New tickets wait here until someone adds them to a sprint.</p>
   {% endif %}
 
 {% include "partials/ticket_modal.html" %}

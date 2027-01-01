@@ -139,7 +139,7 @@ def current_user(user: User | None = Depends(optional_user)) -> User:
 
 
 CSRF_FIELD = "_csrf"
-CSRF_MAX_AGE = 60 * 60 * 24
+CSRF_MAX_AGE = SESSION_MAX_AGE  # a tab left open must still be able to save
 _csrf_serializer = URLSafeTimedSerializer(settings.session_secret, salt="kf-csrf")
 
 
