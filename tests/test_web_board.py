@@ -221,7 +221,7 @@ def test_active_sprint_summary_uses_current_ticket_metrics(
     assert "<dt>Completed</dt><dd>2 / 7 · 29%</dd>" in page
     assert "<dt>Effort</dt><dd>5 / 8</dd>" in page
     assert "<dt>Rollover</dt><dd>2</dd>" in page
-    assert "<dt>At risk</dt><dd>4</dd>" in page
+    assert '<dt>At risk</dt><dd><a href="?risk=1">4</a></dd>' in page
 
 
 def test_empty_active_sprint_summary_is_zero(client, active_sprint_world, login_as):

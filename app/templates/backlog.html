@@ -55,17 +55,23 @@
       <select name="priority"><option value="">All priorities</option>{% for value in priorities %}<option value="{{ value.value }}"{% if priority_filter == value %} selected{% endif %}>{{ value.value|title }}</option>{% endfor %}</select>
       <button class="app-secondary-button">Filter</button>
     </form>
-    <div id="backlog-tickets">
-    {% if role == 'OWNER' and planning_sprint %}
-    <form class="backlog-selection" action="/projects/{{ project.slug }}/sprints/{{ planning_sprint.id }}/tickets" method="post" @change="selectedCount = $el.querySelectorAll('input[name=ticket_ids]:checked').length" @submit.prevent="if (!selectedCount) return; $el.submit()">
-      <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    {% set can_plan = role == 'OWNER' and destination_sprints %}
+    {# Each row holds its own move forms, and forms cannot nest, so checkboxes join this one by id. #}
+    {% if can_plan %}
+    <form id="plan-form" method="post" @submit="if (!selectedCount) $event.preventDefault()"><input type="hidden" name="_csrf" value="{{ csrf_token }}"></form>
     {% endif %}
+    <div id="backlog-tickets" @change="selectedCount = $el.querySelectorAll('input[name=ticket_ids]:checked').length">
       {% for ticket in tickets %}
       <div id="ticket-{{ ticket.id }}" class="backlog-ticket">
-        {% if role == 'OWNER' and planning_sprint %}
-        <input type="checkbox" name="ticket_ids" value="{{ ticket.id }}" aria-label="Select ticket {{ project.key }}-{{ ticket.ticket_number }}">
+        {% if can_plan %}
+        <input type="checkbox" form="plan-form" name="ticket_ids" value="{{ ticket.id }}" aria-label="Select ticket {{ project.key }}-{{ ticket.ticket_number }}">
         {% endif %}
         <button type="button" class="backlog-ticket-open" data-ticket-edit @click="ticketOpener = '{{ ticket.id }}'" hx-get="/projects/{{ project.slug }}/tickets/{{ ticket.ticket_number }}" hx-target="#ticket-detail-root" hx-swap="innerHTML"><span class="ticket-number">{{ project.key }}-{{ ticket.ticket_number }}</span> {{ ticket.title }}</button>
+        <span class="sprint-meta backlog-ticket-meta">
+          {% if ticket.status.value != 'BACKLOG' %}<span>{{ status_labels[ticket.status.value] }}</span>{% endif %}
+          {% if ticket.priority.value in ('HIGH', 'URGENT') %}<span class="ticket-priority">{{ ticket.priority.value|capitalize }}</span>{% endif %}
+          {% for reason in risks[ticket.id] %}<span class="ticket-signal is-risk">{{ reason }}</span>{% endfor %}
+        </span>
         {% if role == 'OWNER' %}
         <form action="/projects/{{ project.slug }}/backlog/{{ ticket.id }}/move" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="direction" value="up"><button class="app-icon-button" aria-label="Move ticket {{ project.key }}-{{ ticket.ticket_number }} up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
         <form action="/projects/{{ project.slug }}/backlog/{{ ticket.id }}/move" method="post"><input type="hidden" name="_csrf" value="{{ csrf_token }}"><input type="hidden" name="direction" value="down"><button class="app-icon-button" aria-label="Move ticket {{ project.key }}-{{ ticket.ticket_number }} down"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
@@ -77,9 +83,12 @@
       {% else %}
       <p class="app-empty-state">No matching tickets.</p>
       {% endfor %}
-    {% if role == 'OWNER' and planning_sprint %}
-      <button class="app-secondary-button" type="submit" x-show="selectedCount > 0" x-cloak :disabled="selectedCount === 0">Add selected</button>
-    </form>
+    {% if can_plan %}
+      <div class="backlog-plan-actions" x-show="selectedCount > 0" x-cloak>
+        {% for destination in destination_sprints %}
+        <button class="app-secondary-button" type="submit" form="plan-form" formaction="/projects/{{ project.slug }}/sprints/{{ destination.id }}/tickets" :disabled="selectedCount === 0">Add to {{ destination.name }}{% if destination.status.value == 'ACTIVE' %} (active){% endif %}</button>
+        {% endfor %}
+      </div>
     {% endif %}
     </div>
   </section>

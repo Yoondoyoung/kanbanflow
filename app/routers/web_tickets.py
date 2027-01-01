@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app import attachments, comments
+from app.activity import timeline
 from app.auth import (
     current_user,
     project_owner,
@@ -40,8 +41,8 @@ from app.models import (
     TicketStatus,
     TicketType,
     User,
-    utcnow,
 )
+from app.routers.web_cards import card_context
 from app.routers.web_common import COLUMNS, render
 from app.schemas import StatusUpdate, TicketUpdate
 from app.services import (
@@ -56,6 +57,7 @@ router = APIRouter(tags=["web"])
 
 # Hoisted so `Form(...)` isn't called in an argument default (ruff B008).
 _DEFAULT_TICKET_TYPE = Form(TicketType.TASK)
+_DEFAULT_PRIORITY = Form(Priority.MEDIUM)
 _STATUS_FORM_FIELD = Form(..., alias="status")
 _MENTION_IDS_FORM = Form(None)
 _FILES_FORM = File(...)
@@ -245,6 +247,7 @@ def _ticket_detail(
             "ticket_reference": reference,
             "branch_command": command,
             "development_rows": development,
+            "activity": timeline(session, ticket),
             "members": members,
             "comments": comments,
             "comment_error": comment_error,
@@ -280,11 +283,6 @@ def ticket_detail(
     project, _ = project_and_member
     ticket = _project_ticket(session, project, ticket_number)
     if card:
-        assignee_names = {}
-        if ticket.assignee_id:
-            assignee = session.get(User, ticket.assignee_id)
-            if assignee:
-                assignee_names[assignee.id] = assignee.name or assignee.email
         return render(
             request,
             "partials/ticket_card.html",
@@ -292,8 +290,7 @@ def ticket_detail(
                 "user": user,
                 "project": project,
                 "ticket": ticket,
-                "assignee_names": assignee_names,
-                "today": date.today(),
+                **card_context(session, [ticket]),
             },
         )
     return _ticket_detail(
@@ -523,6 +520,10 @@ def update_ticket_form(
     project, _ = project_and_member
     ticket = _project_ticket(session, project, ticket_number)
     is_hx = bool(request.headers.get("HX-Request"))
+    # Browsers submit textareas with CRLF; keep that from reading as an edit.
+    description = description.replace("\r\n", "\n")
+    resolution_notes = resolution_notes.replace("\r\n", "\n")
+    blocked_reason = blocked_reason.replace("\r\n", "\n")
     submitted_values = {
         "title": title,
         "description": description,
@@ -551,24 +552,7 @@ def update_ticket_form(
             sprint_id=sprint_id or None,
         ).model_dump(exclude_unset=True)
         status_update = StatusUpdate(status=status_value, resolution_notes=resolution_notes or None)
-        changed_fields = [
-            field for field, value in changes.items() if getattr(ticket, field) != value
-        ]
-        if ticket.status is not status_update.status:
-            changed_fields.append("status")
-        if changed_fields:
-            meta = dict(ticket.meta)
-            activity = list(meta.get("activity", []))
-            activity.append(
-                {
-                    "at": utcnow().isoformat(),
-                    "actor": user.name,
-                    "summary": f"Updated: {', '.join(changed_fields)}",
-                }
-            )
-            meta["activity"] = activity[-50:]
-            changes["meta"] = meta
-        update_ticket(session, ticket, project, commit=False, **changes)
+        update_ticket(session, ticket, project, actor=user, commit=False, **changes)
         ticket = set_status(
             session,
             ticket,
@@ -576,6 +560,7 @@ def update_ticket_form(
             status_update.resolution_notes,
             project=project,
             tasks=tasks,
+            actor=user,
         )
     except (ValidationError, ValueError) as exc:
         error = (
@@ -648,6 +633,7 @@ def create_ticket_form(
     title: str = Form(...),
     type: TicketType = _DEFAULT_TICKET_TYPE,
     description: str = Form(""),
+    priority: Priority = _DEFAULT_PRIORITY,
     sprint_id: str | None = Form(None),
     due_date: date | None = _DUE_DATE_FORM,
     project_and_member: tuple[Project, ProjectMember] = Depends(project_writer),
@@ -667,7 +653,7 @@ def create_ticket_form(
             title=title,
             description=description,
             type=type,
-            priority=Priority.MEDIUM,
+            priority=priority,
             due_date=due_date,
             sprint_id=sprint_id,
             tasks=tasks,
@@ -702,12 +688,7 @@ def change_status_form(
     # set_status (app/services.py) owns the transition rules -- completed_at,
     # resolution_notes preservation, idempotency, and the TICKET_DONE
     # notification -- shared with the JSON route (app/routers/api_tickets.py).
-    ticket = set_status(session, ticket, status_value, project=project, tasks=tasks)
-    assignee_names = {}
-    if ticket.assignee_id:
-        assignee = session.get(User, ticket.assignee_id)
-        if assignee:
-            assignee_names[assignee.id] = assignee.name or assignee.email
+    ticket = set_status(session, ticket, status_value, project=project, tasks=tasks, actor=user)
     # Ruling R41: the card needs csrf_token to render its status control with a
     # working token, or the *next* status change on this page 403s.
     return render(
@@ -718,7 +699,6 @@ def change_status_form(
             "project": project,
             "ticket": ticket,
             "columns": COLUMNS,
-            "assignee_names": assignee_names,
-            "today": date.today(),
+            **card_context(session, [ticket]),
         },
     )

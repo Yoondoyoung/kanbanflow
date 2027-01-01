@@ -20,6 +20,12 @@
       <time datetime="{{ ticket.due_date.isoformat() }}" class="ticket-due-date{% if ticket.status.value != 'DONE' and ticket.due_date < today %} is-overdue{% endif %}">Due {{ ticket.due_date.strftime('%b %-d') }}</time>
       {% endif %}
     </span>
+    {% set signals = (card_signals|default({})).get(ticket.id, []) %}
+    {% if signals %}
+    <span class="ticket-signals">
+      {% for signal in signals %}<span class="ticket-signal{% if signal.risk %} is-risk{% endif %}">{{ signal.text }}</span>{% endfor %}
+    </span>
+    {% endif %}
     <span class="ticket-stage{% if stage == 3 %} is-done{% endif %}" aria-hidden="true">
       {% for step in range(4) %}<span{% if step < stage %} class="is-passed"{% elif step == stage and stage > 0 %} class="is-current"{% endif %}></span>{% endfor %}
     </span>

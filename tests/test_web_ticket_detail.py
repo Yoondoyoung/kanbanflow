@@ -314,8 +314,8 @@ def test_ticket_save_returns_a_textual_status(client, ticket_world, login_as):
 
     assert response.status_code == 200
     assert '<p class="form-status" role="status">Ticket saved.</p>' in response.text
-    assert "Updated:" in response.text
-    assert "status" in response.text
+    assert "Edited the details" in response.text
+    assert "Moved from " not in response.text  # it was already SELECTED
     assert response.headers["HX-Refresh"] == "true"
     assert "HX-Trigger" not in response.headers
 

@@ -276,3 +276,27 @@ def test_creation_latency_excludes_delivery(client, slack_project, login_as, mon
     elapsed = time.perf_counter() - started
     assert response.status_code == 201
     assert elapsed < 0.5, f"handler took {elapsed * 1000:.0f} ms, budget is 500 ms"
+
+
+def test_chat_card_names_the_assignee_instead_of_showing_an_id(
+    session, make_user, make_project, monkeypatch
+):
+    from fastapi import BackgroundTasks
+
+    from app.models import WebhookType
+    from app.notifications import FORMATTERS
+    from app.services import create_ticket, set_chat_webhook
+
+    owner = make_user(name="Ada <!channel>")
+    project = make_project(owner)
+    set_chat_webhook(session, project, WebhookType.SLACK, "https://example.com/hook")
+    tasks = BackgroundTasks()
+
+    create_ticket(session, project, owner, title="Retry", assignee_id=owner.id, tasks=tasks)
+
+    payload = tasks.tasks[0].args[2]
+    for formatter in FORMATTERS.values():
+        body = str(formatter(payload))
+        assert "Ada" in body
+        assert owner.id not in body
+    assert "<!channel>" not in str(FORMATTERS[WebhookType.SLACK](payload))

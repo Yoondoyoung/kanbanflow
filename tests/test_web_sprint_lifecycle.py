@@ -381,7 +381,7 @@ def test_duplicate_close_submission_returns_stable_conflict(client, lifecycle_wo
 def test_close_service_error_is_rendered_without_partial_mutation(
     client, lifecycle_world, engine, login_as, monkeypatch
 ):
-    def fail_close(*_args):
+    def fail_close(*_args, **_kwargs):
         raise HTTPException(409, "Rollover unavailable")
 
     monkeypatch.setattr(web_sprints, "close_sprint", fail_close)

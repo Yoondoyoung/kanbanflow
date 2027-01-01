@@ -109,7 +109,7 @@ def post_close_sprint(
         next_sprint = session.get(Sprint, body.next_sprint_id)
         if next_sprint is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Sprint not found")
-    return close_sprint(session, sprint, next_sprint)
+    return close_sprint(session, sprint, next_sprint, actor=user)
 
 
 @router.get("/sprints/{sprint_id}/history", response_model=list[SprintHistoryOut])

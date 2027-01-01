@@ -109,6 +109,8 @@ def test_payload_carries_the_facts_a_report_may_cite(client, closed_world, login
         "rolled_over_count": 1,
         "completed_points": 3,
         "rolled_over_points": 5,
+        "added_after_start_count": 0,
+        "added_after_start_points": 0,
     }
     assert payload["recent_velocity"] == [
         {"name": "Sprint 1", "committed_points": 8, "completed_points": 3}

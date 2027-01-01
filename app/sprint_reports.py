@@ -66,6 +66,7 @@ def build_payload(session: Session, sprint: Sprint) -> dict:
             "status_at_close": history.status_at_close.value,
             "story_points_at_close": history.story_points_at_close,
             "was_completed": history.was_completed,
+            "added_after_start": history.added_after_start,
             "assignee": assignee.name if assignee else None,
             "blocked_reason": ticket.blocked_reason,
             "rollover_count": ticket.rollover_count,
@@ -106,6 +107,10 @@ def build_payload(session: Session, sprint: Sprint) -> dict:
             ),
             "rolled_over_points": sum(
                 t["story_points_at_close"] or 0 for t in tickets if not t["was_completed"]
+            ),
+            "added_after_start_count": sum(t["added_after_start"] for t in tickets),
+            "added_after_start_points": sum(
+                t["story_points_at_close"] or 0 for t in tickets if t["added_after_start"]
             ),
         },
         "recent_velocity": [
