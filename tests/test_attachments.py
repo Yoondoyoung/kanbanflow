@@ -146,7 +146,7 @@ def test_image_decodes_run_one_at_a_time(monkeypatch):
     active, peak = 0, 0
     guard = threading.Lock()
 
-    def slow_reencode(data):
+    def slow_reencode(data, _image_type):
         nonlocal active, peak
         with guard:
             active += 1
